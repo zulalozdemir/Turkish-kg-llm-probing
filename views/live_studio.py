@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import json
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 import altair as alt
 import pandas as pd
@@ -27,39 +27,185 @@ from core.probing_engine import (
 from core.templates import TEMPLATES_V1, TEMPLATES_V2
 
 
-def _build_strategy_tag(
-    prompt_mode: str,
-    human_style: str,
-    wikidata_on: bool,
-    use_def: bool,
-    type_hint: str,
-    use_ctx: bool,
-    remove_rel: bool,
-    top_k: int,
-) -> str:
-    parts = [prompt_mode if prompt_mode == "LLM Advisor" else human_style]
-    if wikidata_on:
-        w = []
-        if use_def:
-            w.append("Def")
-        if type_hint != "Yok":
-            w.append("Type")
-        if use_ctx:
-            w.append("Ctx")
-        if w:
-            parts.append("WD+" + "+".join(w))
-    if remove_rel:
+import html as _html
+
+from core.complexity import add_complexity
+
+# ---------------------------------------------------------------------------
+# A/B KARŞILAŞTIRMA PRESETLERİ — her preset, temel ayarların üstüne yazılan override listesidir.
+# Yeni bir karşılaştırma eklemek için sadece buraya bir satır ekleyin.
+# ---------------------------------------------------------------------------
+_WD_OFF = {"use_def": False, "use_ctx": False, "type_hint": "Yok"}
+_WD_ON = {"use_def": True, "use_ctx": True, "type_hint": "Parantez İpucu (Özne/Tür)"}
+
+COMPARE_PRESETS: Dict[str, List[Dict[str, Any]]] = {
+    "İnsan Prompt ↔ LLM Advisor": [{"prompt_mode": "Human Prompt"}, {"prompt_mode": "LLM Advisor"}],
+    "Wikidata Kapalı ↔ Açık": [_WD_OFF, _WD_ON],
+    "Definition Yok ↔ Var": [{"use_def": False}, {"use_def": True}],
+    "İlişki Var ↔ Yok (Ablasyon)": [{"remove_rel": False}, {"remove_rel": True}],
+    "Şablon: Cloze ↔ Direct ↔ Type-Aware": [
+        {"prompt_mode": "Human Prompt", "human_style": "Cloze ([MASK])"},
+        {"prompt_mode": "Human Prompt", "human_style": "Direct QA"},
+        {"prompt_mode": "Human Prompt", "human_style": "Type-Aware QA"},
+    ],
+}
+
+COMPLEXITY_ORDER = ["Low", "Medium", "High"]
+
+
+def _expand_strategies(base_cfg: Dict[str, Any], compare_key: Optional[str]) -> List[Dict[str, Any]]:
+    """Tek ayar -> [cfg]; karşılaştırma modunda -> [cfg_A, cfg_B, (cfg_C)]."""
+    if not compare_key:
+        return [dict(base_cfg)]
+    out = []
+    for override in COMPARE_PRESETS[compare_key]:
+        c = dict(base_cfg)
+        c.update(override)
+        out.append(c)
+    return out
+
+
+def _build_strategy_tag(cfg: Dict[str, Any]) -> str:
+    parts = ["LLM Advisor" if cfg["prompt_mode"] == "LLM Advisor" else cfg["human_style"]]
+    w = []
+    if cfg["use_def"]:
+        w.append("Def")
+    if cfg["type_hint"] != "Yok":
+        w.append("Type")
+    if cfg["use_ctx"]:
+        w.append("Ctx")
+    if w:
+        parts.append("WD+" + "+".join(w))
+    if cfg["remove_rel"]:
         parts.append("No-Rel")
-    if top_k > 1:
-        parts.append(f"Top-{top_k}")
+    if cfg["top_k"] > 1:
+        parts.append(f"Top-{cfg['top_k']}")
     return " · ".join(parts)
+
+
+def _preview_text(cfg: Dict[str, Any], triple: Dict[str, Any], models: List[str]) -> str:
+    if cfg["prompt_mode"] == "LLM Advisor":
+        m = models[0] if models else "LLM"
+        return f"[LLM Advisor → {m} '{triple['head']}' + '{triple['relation']}' için soruyu kendi üretecek]"
+    return compose_prompt(
+        triple,
+        base_style=cfg["human_style"],
+        use_wikidata_def=cfg["use_def"],
+        type_hint_mode=cfg["type_hint"],
+        use_context=cfg["use_ctx"],
+        remove_relation=cfg["remove_rel"],
+        top_k=cfg["top_k"],
+    )["prompt"]
+
+
+def _run_one(
+    tr: Dict[str, Any],
+    m_name: str,
+    cfg: Dict[str, Any],
+    api_key: str,
+    is_sim: bool,
+    disable_thinking: bool,
+    seq: int,
+) -> Dict[str, Any]:
+    """Tek (triple × model × strateji) koşumu -> sonuç satırı."""
+    tag = _build_strategy_tag(cfg)
+    top_k = cfg["top_k"]
+    valid_targets = hedef_varyantlari([tr.get("tail", ""), tr.get("tail_label", "")], include_v2_rules=True)
+
+    if cfg["prompt_mode"] == "LLM Advisor":
+        adv_q, adv_lat = generate_llm_advisor_prompt(
+            tr,
+            api_key="" if is_sim else api_key,
+            model_name=m_name,
+            use_wikidata_def=cfg["use_def"],
+            use_type_hint=(cfg["type_hint"] != "Yok"),
+            use_context=cfg["use_ctx"],
+            disable_thinking=disable_thinking,
+        )
+        prompt_text = adv_q + (f" En olası {top_k} adayı satır satır sırala." if top_k > 1 else "")
+        sys_prompt = compose_prompt(tr, top_k=top_k)["system_prompt"]
+    else:
+        comp = compose_prompt(
+            tr,
+            base_style=cfg["human_style"],
+            use_wikidata_def=cfg["use_def"],
+            type_hint_mode=cfg["type_hint"],
+            use_context=cfg["use_ctx"],
+            remove_relation=cfg["remove_rel"],
+            top_k=top_k,
+        )
+        prompt_text, sys_prompt, adv_lat = comp["prompt"], comp["system_prompt"], 0.0
+
+    if is_sim:
+        pred_raw, cands = simulate_cached_answer(
+            tr,
+            use_llm_advisor=(cfg["prompt_mode"] == "LLM Advisor"),
+            use_wikidata_def=cfg["use_def"],
+            type_hint_mode=cfg["type_hint"],
+            remove_relation=cfg["remove_rel"],
+            top_k=top_k,
+        )
+        latency, status, err_msg = 0.25, "success", ""
+    else:
+        pred_raw, raw_det, latency = call_openrouter(
+            api_key=api_key,
+            model_name=m_name,
+            user_prompt=prompt_text,
+            system_prompt=sys_prompt,
+            disable_thinking=disable_thinking,
+            keep_all_lines=(top_k > 1),
+        )
+        if pred_raw == "ERROR_API_FAILED":
+            status, err_msg, cands = "error", raw_det, []
+        else:
+            status, err_msg = "success", ""
+            cands = parse_top_k_candidates(pred_raw, k=top_k) if top_k > 1 else [pred_raw]
+
+    ex = co = topk_hit = False
+    hit_rank = 0
+    pred_display = "ERROR_API_FAILED"
+    if status == "success":
+        if top_k > 1:
+            ex, topk_hit, hit_rank = evaluate_top_k(cands, valid_targets)
+            co = topk_hit
+            pred_display = " | ".join(cands)
+        else:
+            ex, co = evaluate_prediction(pred_raw, valid_targets)
+            topk_hit, hit_rank = (ex or co), (1 if (ex or co) else 0)
+            pred_display = pred_raw
+
+    return {
+        "task_id": tr.get("id", f"T_{seq}"),
+        "complexity": tr.get("complexity", ""),
+        "subject": tr.get("head", ""),
+        "head_type": tr.get("head_type", ""),
+        "relation": tr.get("relation", ""),
+        "target": tr.get("tail", ""),
+        "target_label": tr.get("tail_label", ""),
+        "target_type": tr.get("tail_type", ""),
+        "tail_features": tr.get("tail_features", ""),
+        "wikidata_definition": tr.get("wikidata_definition", ""),
+        "model": m_name,
+        "prompt_method": tag,
+        "prompt_text": prompt_text,
+        "prediction": pred_display,
+        "exact_match": int(ex),
+        "contains_match": int(co),
+        "topk_hit": int(topk_hit),
+        "hit_rank": hit_rank,
+        "latency_s": round(latency + adv_lat, 2),
+        "status": status,
+        "error": err_msg,
+        "top_k": top_k,
+        "is_sim": is_sim,
+    }
 
 
 def render_live_studio(api_key: str) -> None:
     st.markdown("## Canlı Probing Stüdyosu")
 
     demo_examples = load_demo_examples()
-    df_kesin = load_kesin_kg()
+    df_kesin = add_complexity(load_kesin_kg())
 
     # ==========================================================================
     # 1. COMPACT CONTROL DECK
@@ -80,7 +226,7 @@ def render_live_studio(api_key: str) -> None:
                 "Complexity Bar",
                 ["Low", "Medium", "High", "Tümü"],
                 default="Tümü",
-                disabled=(source_mode != "Sunum Örnekleri"),
+                disabled=(source_mode == "Özel Triple"),
                 key="studio_complexity",
             ) or "Tümü"
 
@@ -122,23 +268,41 @@ def render_live_studio(api_key: str) -> None:
             for lbl in picked_labels:
                 selected_triples.append(pool[labels.index(lbl)])
         elif source_mode == "Kesin KG":
+            df_pool = (
+                df_kesin if complexity == "Tümü" else df_kesin[df_kesin["complexity"] == complexity]
+            ).reset_index(drop=True)
+            cnt = df_kesin["complexity"].value_counts()
+            st.caption(
+                f"Kesin KG zorluk dağılımı · Low {cnt.get('Low', 0)} · "
+                f"Medium {cnt.get('Medium', 0)} · High {cnt.get('High', 0)}"
+            )
+            balanced = st.checkbox(
+                "Her seviyeden 3 örnek seç (dengeli)",
+                value=False,
+                disabled=(complexity != "Tümü"),
+                key="studio_kg_bal",
+            )
             kg_labels = [
-                f"{r['task_id']} | {r['head']} — {r['relation']} → {r['tail']}"
-                for _, r in df_kesin.iterrows()
+                f"[{r['complexity']}] {r['task_id']} | {r['head']} — {r['relation']} → {r['tail']}"
+                for _, r in df_pool.iterrows()
             ]
+            if balanced and complexity == "Tümü":
+                default_kg = [kg_labels[i] for i in df_pool.groupby("complexity").head(3).index]
+            else:
+                default_kg = kg_labels[:3]
             picked_kg = st.multiselect(
                 "Kesin KG Triple'ları",
                 kg_labels,
-                default=kg_labels[:3],
+                default=default_kg,
                 max_selections=12,
-                key="studio_kg_picks",
+                key=f"studio_kg_picks_{complexity}_{int(balanced)}",
             )
             for lbl in picked_kg:
-                r = df_kesin.iloc[kg_labels.index(lbl)]
+                r = df_pool.iloc[kg_labels.index(lbl)]
                 selected_triples.append(
                     {
                         "id": r["task_id"],
-                        "complexity": "KG",
+                        "complexity": r["complexity"],
                         "head": r["head"],
                         "head_type": r["head_type"],
                         "relation": r["relation"],
@@ -223,45 +387,53 @@ def render_live_studio(api_key: str) -> None:
             remove_rel = st.toggle("İlişkiyi Çıkar (Ablasyon)", value=False, key="studio_norel")
             top5_on = st.toggle("Top-5 Aday Modu", value=False, key="studio_top5")
             top_k = 5 if top5_on else 1
+            compare_on = st.toggle("A/B Karşılaştırma Modu", value=False, key="studio_cmp_on")
+            compare_key = (
+                st.selectbox(
+                    "Karşılaştırma Türü",
+                    list(COMPARE_PRESETS.keys()),
+                    key="studio_cmp_key",
+                    label_visibility="collapsed",
+                )
+                if compare_on
+                else None
+            )
 
         with t4:
             disable_thinking = st.toggle("Thinking Kapalı", value=True, key="studio_nothink")
-            strategy_tag = _build_strategy_tag(
-                prompt_mode, human_style, wikidata_on, use_def, type_hint, use_ctx, remove_rel, top_k
-            )
-            st.markdown(f"<div class='strat-pill'>{strategy_tag}</div>", unsafe_allow_html=True)
+            base_cfg = {
+                "prompt_mode": prompt_mode,
+                "human_style": human_style if human_style != "LLM Advisor" else "Direct QA",
+                "use_def": use_def,
+                "use_ctx": use_ctx,
+                "type_hint": type_hint,
+                "remove_rel": remove_rel,
+                "top_k": top_k,
+            }
+            strategies = _expand_strategies(base_cfg, compare_key)
+            for _i, _cfg in enumerate(strategies):
+                _pre = f"{'ABC'[_i]} · " if len(strategies) > 1 else ""
+                st.markdown(
+                    f"<div class='strat-pill'>{_pre}{_build_strategy_tag(_cfg)}</div>",
+                    unsafe_allow_html=True,
+                )
 
     # ==========================================================================
-    # 2. LIVE PROMPT PREVIEW + ACTION BAR
+    # 2. LIVE PROMPT PREVIEW (her strateji için) + ACTION BAR
     # ==========================================================================
     if selected_triples:
         preview_t = selected_triples[0]
-        if prompt_mode == "LLM Advisor":
-            preview_text = (
-                f"[LLM Advisor → Çalıştırıldığında {selected_models[0] if selected_models else 'LLM'} "
-                f"'{preview_t['head']}' + '{preview_t['relation']}' için soruyu kendi üretecek]"
+        for _i, _cfg in enumerate(strategies):
+            lbl = "ABC"[_i] + " · " if len(strategies) > 1 else ""
+            st.markdown(
+                f"""
+                <div class="live-preview">
+                    <span class="lp-tag">{lbl}CANLI PROMPT · {_html.escape(str(preview_t['head']))}</span>
+                    <span class="lp-text">{_html.escape(_preview_text(_cfg, preview_t, selected_models))}</span>
+                </div>
+                """,
+                unsafe_allow_html=True,
             )
-        else:
-            comp_prev = compose_prompt(
-                preview_t,
-                base_style=human_style,
-                use_wikidata_def=use_def,
-                type_hint_mode=type_hint,
-                use_context=use_ctx,
-                remove_relation=remove_rel,
-                top_k=top_k,
-            )
-            preview_text = comp_prev["prompt"]
-
-        st.markdown(
-            f"""
-            <div class="live-preview">
-                <span class="lp-tag">CANLI PROMPT · {preview_t['head']}</span>
-                <span class="lp-text">{preview_text}</span>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
 
     a1, a2, a3 = st.columns([1.4, 1.4, 0.8])
     with a1:
@@ -285,7 +457,7 @@ def render_live_studio(api_key: str) -> None:
             st.rerun()
 
     # ==========================================================================
-    # 3. EXECUTION (LIVE OR SIMULATED)
+    # 3. EXECUTION (LIVE OR SIMULATED) — triple × model × strateji
     # ==========================================================================
     if btn_live or btn_sim:
         if btn_live and not api_key.strip():
@@ -293,133 +465,40 @@ def render_live_studio(api_key: str) -> None:
         else:
             is_sim = bool(btn_sim)
             rows: List[Dict[str, Any]] = []
-            total = len(selected_triples) * len(selected_models)
+            total = len(selected_triples) * len(selected_models) * len(strategies)
             pbar = st.progress(0, text="Sorgulanıyor...")
             step = 0
 
             for tr in selected_triples:
-                valid_targets = hedef_varyantlari([tr.get("tail", ""), tr.get("tail_label", "")], include_v2_rules=True)
                 for m_name in selected_models:
-                    if prompt_mode == "LLM Advisor":
-                        adv_q, adv_lat = generate_llm_advisor_prompt(
-                            tr,
-                            api_key="" if is_sim else api_key,
-                            model_name=m_name,
-                            use_wikidata_def=use_def,
-                            use_type_hint=(type_hint != "Yok"),
-                            use_context=use_ctx,
-                            disable_thinking=disable_thinking,
-                        )
-                        prompt_text = adv_q + (f" En olası {top_k} adayı satır satır sırala." if top_k > 1 else "")
-                        sys_prompt = compose_prompt(tr, top_k=top_k)["system_prompt"]
-                    else:
-                        comp = compose_prompt(
-                            tr,
-                            base_style=human_style,
-                            use_wikidata_def=use_def,
-                            type_hint_mode=type_hint,
-                            use_context=use_ctx,
-                            remove_relation=remove_rel,
-                            top_k=top_k,
-                        )
-                        prompt_text = comp["prompt"]
-                        sys_prompt = comp["system_prompt"]
-                        adv_lat = 0.0
-
-                    if is_sim:
-                        pred_raw, cands = simulate_cached_answer(
-                            tr,
-                            use_llm_advisor=(prompt_mode == "LLM Advisor"),
-                            use_wikidata_def=use_def,
-                            type_hint_mode=type_hint,
-                            remove_relation=remove_rel,
-                            top_k=top_k,
-                        )
-                        latency = 0.25
-                        status = "success"
-                        err_msg = ""
-                    else:
-                        pred_raw, raw_det, latency = call_openrouter(
-                            api_key=api_key,
-                            model_name=m_name,
-                            user_prompt=prompt_text,
-                            system_prompt=sys_prompt,
-                            disable_thinking=disable_thinking,
-                            keep_all_lines=(top_k > 1),
-                        )
-                        if pred_raw == "ERROR_API_FAILED":
-                            status = "error"
-                            err_msg = raw_det
-                            cands = []
-                        else:
-                            status = "success"
-                            err_msg = ""
-                            cands = parse_top_k_candidates(pred_raw, k=top_k) if top_k > 1 else [pred_raw]
-
-                    if status == "success":
-                        if top_k > 1:
-                            ex, topk_hit, hit_rank = evaluate_top_k(cands, valid_targets)
-                            co = topk_hit
-                            pred_display = " | ".join(cands)
-                        else:
-                            ex, co = evaluate_prediction(pred_raw, valid_targets)
-                            topk_hit, hit_rank = (ex or co), (1 if (ex or co) else 0)
-                            pred_display = pred_raw
-                    else:
-                        ex = co = topk_hit = False
-                        hit_rank = 0
-                        pred_display = "ERROR_API_FAILED"
-
-                    rows.append(
-                        {
-                            "task_id": tr.get("id", f"T_{step+1}"),
-                            "complexity": tr.get("complexity", ""),
-                            "subject": tr.get("head", ""),
-                            "head_type": tr.get("head_type", ""),
-                            "relation": tr.get("relation", ""),
-                            "target": tr.get("tail", ""),
-                            "target_label": tr.get("tail_label", ""),
-                            "target_type": tr.get("tail_type", ""),
-                            "tail_features": tr.get("tail_features", ""),
-                            "wikidata_definition": tr.get("wikidata_definition", ""),
-                            "model": m_name,
-                            "prompt_method": strategy_tag,
-                            "prompt_text": prompt_text,
-                            "prediction": pred_display,
-                            "exact_match": int(ex),
-                            "contains_match": int(co),
-                            "topk_hit": int(topk_hit),
-                            "hit_rank": hit_rank,
-                            "latency_s": round(latency + adv_lat, 2),
-                            "status": status,
-                            "error": err_msg,
-                            "top_k": top_k,
-                            "is_sim": is_sim,
-                        }
-                    )
-                    step += 1
-                    pbar.progress(step / max(1, total), text=f"{step}/{total} · {tr.get('head', '')}")
+                    for cfg in strategies:
+                        rows.append(_run_one(tr, m_name, cfg, api_key, is_sim, disable_thinking, step + 1))
+                        step += 1
+                        pbar.progress(step / max(1, total), text=f"{step}/{total} · {tr.get('head', '')}")
 
             pbar.empty()
             df_new = pd.DataFrame(rows)
             st.session_state["studio_last_df"] = df_new
             st.session_state["studio_followups"] = {}
 
-            succ = df_new[df_new["status"] == "success"]
-            run_idx = len(st.session_state.get("studio_runs", [])) + 1
-            st.session_state.setdefault("studio_runs", []).append(
-                {
-                    "run": f"#{run_idx}",
-                    "label": f"#{run_idx} · {strategy_tag}",
-                    "strategy": strategy_tag,
-                    "models": ", ".join(m.split("/")[-1] for m in selected_models),
-                    "exact_pct": round(succ["exact_match"].mean() * 100, 1) if len(succ) else 0.0,
-                    "contains_pct": round(succ["contains_match"].mean() * 100, 1) if len(succ) else 0.0,
-                    "topk_pct": round(succ["topk_hit"].mean() * 100, 1) if len(succ) else 0.0,
-                    "n": len(df_new),
-                    "fails": int((df_new["exact_match"] == 0).sum()),
-                }
-            )
+            # Her strateji ayrı bir "koşum" olarak geçmişe yazılır -> A/B, ticker grafiğinde de görünür
+            runs = st.session_state.setdefault("studio_runs", [])
+            for tag, g in df_new.groupby("prompt_method", sort=False):
+                succ_g = g[g["status"] == "success"]
+                run_idx = len(runs) + 1
+                runs.append(
+                    {
+                        "run": f"#{run_idx}",
+                        "label": f"#{run_idx} · {tag}",
+                        "strategy": tag,
+                        "models": ", ".join(m.split("/")[-1] for m in selected_models),
+                        "exact_pct": round(succ_g["exact_match"].mean() * 100, 1) if len(succ_g) else 0.0,
+                        "contains_pct": round(succ_g["contains_match"].mean() * 100, 1) if len(succ_g) else 0.0,
+                        "topk_pct": round(succ_g["topk_hit"].mean() * 100, 1) if len(succ_g) else 0.0,
+                        "n": len(g),
+                        "fails": int((g["exact_match"] == 0).sum()),
+                    }
+                )
 
     # ==========================================================================
     # 4. LIVE 'BORSA EKRANI' TICKER, AUTO CHARTS & FAILED LIST
@@ -529,6 +608,94 @@ def render_live_studio(api_key: str) -> None:
             .properties(height=230, title="Yanıt Dağılımı")
         )
         st.altair_chart(c_stat, use_container_width=True)
+
+    # ==========================================================================
+    # 4b. A/B KARŞILAŞTIRMA + ZORLUK ANALİZİ
+    # ==========================================================================
+    strat_run = df_res["prompt_method"].drop_duplicates().tolist()
+    df_ok_all = df_res[df_res["status"] == "success"]
+
+    if len(strat_run) > 1:
+        st.markdown("### A/B Karşılaştırma")
+        agg = (
+            df_ok_all.groupby(["prompt_method", "model"])
+            .agg(
+                Exact=("exact_match", lambda x: round(x.mean() * 100, 1)),
+                Contains=("contains_match", lambda x: round(x.mean() * 100, 1)),
+            )
+            .reset_index()
+            .melt(id_vars=["prompt_method", "model"], var_name="Metrik", value_name="Skor")
+        )
+        agg["model"] = agg["model"].apply(lambda s: s.split("/")[-1])
+        c_ab = (
+            alt.Chart(agg)
+            .mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4)
+            .encode(
+                x=alt.X("prompt_method:N", sort=strat_run, title="", axis=alt.Axis(labelAngle=-10, labelLimit=220)),
+                y=alt.Y("Skor:Q", scale=alt.Scale(domain=[0, 100]), title="Doğruluk (%)"),
+                color=alt.Color("Metrik:N", scale=alt.Scale(range=["#123C69", "#D9822B"]), legend=alt.Legend(orient="top", title="")),
+                xOffset="Metrik:N",
+                column=alt.Column("model:N", title=""),
+                tooltip=["prompt_method", "model", "Metrik", "Skor"],
+            )
+            .properties(height=210, width=max(140, 420 // max(1, len(set(agg["model"])))))
+        )
+        st.altair_chart(c_ab)
+
+        p1, p2 = st.columns(2)
+        sa = p1.selectbox("A stratejisi", strat_run, index=0, key="ab_sa")
+        sb = p2.selectbox("B stratejisi", strat_run, index=min(1, len(strat_run) - 1), key="ab_sb")
+        if sa != sb:
+            key_cols = ["task_id", "complexity", "subject", "relation", "target", "model"]
+            da = df_res[df_res["prompt_method"] == sa][key_cols + ["prediction", "exact_match"]]
+            db = df_res[df_res["prompt_method"] == sb][key_cols + ["prediction", "exact_match"]]
+            mg = da.merge(db, on=key_cols, suffixes=("_A", "_B"))
+
+            def _verdict(r):
+                if r["exact_match_A"] == r["exact_match_B"]:
+                    return "İkisi de doğru" if r["exact_match_A"] == 1 else "İkisi de yanlış"
+                return "B kazandı" if r["exact_match_B"] == 1 else "A kazandı"
+
+            mg["Sonuç"] = mg.apply(_verdict, axis=1)
+            vc = mg["Sonuç"].value_counts()
+            v1, v2, v3, v4 = st.columns(4)
+            v1.metric("B kazandı (A✗ → B✓)", int(vc.get("B kazandı", 0)))
+            v2.metric("A kazandı (A✓ → B✗)", int(vc.get("A kazandı", 0)))
+            v3.metric("İkisi de doğru", int(vc.get("İkisi de doğru", 0)))
+            v4.metric("İkisi de yanlış", int(vc.get("İkisi de yanlış", 0)))
+
+            only_diff = st.checkbox("Sadece farklı çıkanları göster", value=True, key="ab_only_diff")
+            view = mg[mg["exact_match_A"] != mg["exact_match_B"]] if only_diff else mg
+            st.dataframe(
+                view[["complexity", "subject", "relation", "target", "model", "prediction_A", "prediction_B", "Sonuç"]].rename(
+                    columns={"prediction_A": "A · Cevap", "prediction_B": "B · Cevap", "target": "Beklenen"}
+                ),
+                use_container_width=True,
+                hide_index=True,
+            )
+
+    cplx_vals = [c for c in COMPLEXITY_ORDER if c in set(df_ok_all["complexity"])]
+    if len(cplx_vals) > 1 or (cplx_vals and len(strat_run) > 1):
+        st.markdown("### Zorluk Bazlı Skor")
+        df_c = (
+            df_ok_all[df_ok_all["complexity"].isin(COMPLEXITY_ORDER)]
+            .groupby(["complexity", "prompt_method"])
+            .agg(Exact=("exact_match", lambda x: round(x.mean() * 100, 1)), n=("task_id", "count"))
+            .reset_index()
+        )
+        c_cx = (
+            alt.Chart(df_c)
+            .mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4)
+            .encode(
+                x=alt.X("complexity:N", sort=COMPLEXITY_ORDER, title="", axis=alt.Axis(labelAngle=0)),
+                y=alt.Y("Exact:Q", scale=alt.Scale(domain=[0, 100]), title="Exact (%)"),
+                color=alt.Color("prompt_method:N", title="", legend=alt.Legend(orient="top")),
+                xOffset="prompt_method:N",
+                tooltip=["complexity", "prompt_method", "Exact", "n"],
+            )
+            .properties(height=220)
+        )
+        st.altair_chart(c_cx, use_container_width=True)
 
     # ==========================================================================
     # 5. LIVE FEED: FAILED ROWS FIRST + ONE-CLICK RE-PROBE / VERIFICATION
