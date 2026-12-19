@@ -1,0 +1,129 @@
+{
+  "models": [
+    {
+      "model_id": "nvidia/nemotron-3-ultra-550b-a55b",
+      "display_name": "Nemotron 3 Ultra (Model 1)",
+      "runner": "Zülal (Rapor)",
+      "dataset_version": "v1 (116 triple)",
+      "valid_responses": 333,
+      "total_requests": 348,
+      "api_failures": 15,
+      "is_preliminary": false,
+      "methods": {
+        "method_1_cloze": {"exact": 21.1, "contains": 23.9},
+        "method_2_direct_qa": {"exact": 12.4, "contains": 28.3},
+        "method_3_type_aware_natural_qa": {"exact": 35.1, "contains": 37.8}
+      },
+      "overall": {"exact": 22.8, "contains": 30.0},
+      "error_breakdown": {
+        "Correct (exact match)": 22.8,
+        "A1 Surface-form variant": 5.4,
+        "A2 Correct + extra text": 5.4,
+        "A3 Output corruption": 0.3,
+        "B1 Valid alternative object": 9.0,
+        "B2 Granularity mismatch": 5.1,
+        "C1 Ambiguous subject": 6.9,
+        "C2 Subject misread": 9.3,
+        "C3 Wrong answer type": 8.4,
+        "C4 Wrong fact": 23.1,
+        "C5 Wrong number": 3.3,
+        "C6 Non-answer": 0.9
+      },
+      "group_breakdown": {
+        "0. Doğru (Exact Match)": 22.8,
+        "A. Eşleştirici Çok Katı": 11.1,
+        "B. Geçerli ama KG Hedefi Değil": 14.1,
+        "C. Gerçek Model Hatası": 52.0
+      }
+    },
+    {
+      "model_id": "nvidia/nemotron-3.5-super-vl",
+      "display_name": "Nemotron 3.5 Super VL (Model 2)",
+      "runner": "Nur (Rapor)",
+      "dataset_version": "v1 (116 triple)",
+      "valid_responses": 224,
+      "total_requests": 348,
+      "api_failures": 124,
+      "is_preliminary": false,
+      "methods": {
+        "method_1_cloze": {"exact": 17.2, "contains": 20.3},
+        "method_2_direct_qa": {"exact": 15.9, "contains": 25.0},
+        "method_3_type_aware_natural_qa": {"exact": 36.1, "contains": 38.9}
+      },
+      "overall": {"exact": 22.8, "contains": 28.1},
+      "error_breakdown": {
+        "Correct (exact match)": 22.8,
+        "A1 Surface-form variant": 11.6,
+        "A2 Correct + extra text": 2.2,
+        "A3 Output corruption": 0.0,
+        "B1 Valid alternative object": 8.5,
+        "B2 Granularity mismatch": 8.9,
+        "C1 Ambiguous subject": 2.7,
+        "C2 Subject misread": 2.2,
+        "C3 Wrong answer type": 9.4,
+        "C4 Wrong fact": 27.2,
+        "C5 Wrong number": 3.6,
+        "C6 Non-answer": 0.9
+      },
+      "group_breakdown": {
+        "0. Doğru (Exact Match)": 22.8,
+        "A. Eşleştirici Çok Katı": 13.8,
+        "B. Geçerli ama KG Hedefi Değil": 17.4,
+        "C. Gerçek Model Hatası": 46.0
+      }
+    },
+    {
+      "model_id": "nvidia/nemotron-3.5-lightning:free",
+      "display_name": "Nemotron 3.5 Lightning (Model 3*)",
+      "runner": "Tuğçe (Rapor — Ön Sonuç)",
+      "dataset_version": "v1 (40/348 geçerli yanıt)",
+      "valid_responses": 40,
+      "total_requests": 348,
+      "api_failures": 308,
+      "is_preliminary": true,
+      "methods": {
+        "method_1_cloze": {"exact": 27.3, "contains": 45.5},
+        "method_2_direct_qa": {"exact": 33.3, "contains": 33.3},
+        "method_3_type_aware_natural_qa": {"exact": 27.3, "contains": 36.4}
+      },
+      "overall": {"exact": 30.0, "contains": 37.5},
+      "error_breakdown": {
+        "Correct (exact match)": 30.0,
+        "A1 Surface-form variant": 15.0,
+        "A2 Correct + extra text": 0.0,
+        "A3 Output corruption": 0.0,
+        "B1 Valid alternative object": 2.5,
+        "B2 Granularity mismatch": 7.5,
+        "C1 Ambiguous subject": 2.5,
+        "C2 Subject misread": 2.5,
+        "C3 Wrong answer type": 5.0,
+        "C4 Wrong fact": 15.0,
+        "C5 Wrong number": 20.0,
+        "C6 Non-answer": 0.0
+      },
+      "group_breakdown": {
+        "0. Doğru (Exact Match)": 30.0,
+        "A. Eşleştirici Çok Katı": 15.0,
+        "B. Geçerli ama KG Hedefi Değil": 10.0,
+        "C. Gerçek Model Hatası": 45.0
+      }
+    }
+  ],
+  "report_relation_averages": [
+    {"relation": "başkenti olmak", "n": 3, "cloze": 100, "direct_qa": 100, "type_aware_qa": 100},
+    {"relation": "merkezi olmak", "n": 12, "cloze": 22, "direct_qa": 45, "type_aware_qa": 65},
+    {"relation": "görev yapmak", "n": 3, "cloze": 17, "direct_qa": 17, "type_aware_qa": 58},
+    {"relation": "yer almak", "n": 16, "cloze": 3, "direct_qa": 5, "type_aware_qa": 51},
+    {"relation": "bulunmak", "n": 19, "cloze": 36, "direct_qa": 20, "type_aware_qa": 56},
+    {"relation": "nüfusu olmak", "n": 18, "cloze": 32, "direct_qa": 24, "type_aware_qa": 33},
+    {"relation": "keşfedilmek", "n": 8, "cloze": 13, "direct_qa": 6, "type_aware_qa": 6},
+    {"relation": "yayınlanmak", "n": 4, "cloze": 25, "direct_qa": 0, "type_aware_qa": 0},
+    {"relation": "geliştirilmek", "n": 7, "cloze": 0, "direct_qa": 0, "type_aware_qa": 13},
+    {"relation": "mezun olmak", "n": 9, "cloze": 6, "direct_qa": 0, "type_aware_qa": 11},
+    {"relation": "milletvekilliği yapmak", "n": 6, "cloze": 8, "direct_qa": 0, "type_aware_qa": 21},
+    {"relation": "doktora konusu olmak", "n": 4, "cloze": 0, "direct_qa": 0, "type_aware_qa": 50},
+    {"relation": "tipi olmak", "n": 5, "cloze": 0, "direct_qa": 0, "type_aware_qa": 0},
+    {"relation": "eğitim almak", "n": 3, "cloze": 0, "direct_qa": 0, "type_aware_qa": 0},
+    {"relation": "yaygın olmak", "n": 3, "cloze": 0, "direct_qa": 0, "type_aware_qa": 0}
+  ]
+}
