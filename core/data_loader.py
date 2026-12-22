@@ -17,12 +17,127 @@ from core.evaluation import temiz
 APP_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = APP_DIR / "data"
 RESULTS_DIR = DATA_DIR / "results"
+GUNCEL_KG_PATH = DATA_DIR / "kg_guncel_kaynaklar.xlsx"
 
 
 def _clean_df(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
     df.columns = [str(c).strip() for c in df.columns]
     return df
+
+
+def _load_guncel_sheet(sheet_name: str, ensure_cols: Tuple[str, ...] = ()) -> pd.DataFrame:
+    """Load and clean one sheet from data/kg_guncel_kaynaklar.xlsx."""
+    if not GUNCEL_KG_PATH.exists():
+        return pd.DataFrame()
+    df = _clean_df(pd.read_excel(GUNCEL_KG_PATH, sheet_name=sheet_name))
+    if {"head", "relation", "tail"}.issubset(df.columns):
+        df = df.dropna(subset=["head", "relation", "tail"]).reset_index(drop=True)
+    for col in df.columns:
+        df[col] = df[col].apply(temiz)
+    for col in ensure_cols:
+        if col not in df.columns:
+            df[col] = ""
+    if "task_id" not in df.columns or (df["task_id"] == "").all():
+        df["task_id"] = [f"TASK_{i + 1:03d}" for i in range(len(df))]
+    return df
+
+
+@st.cache_data(show_spinner=False)
+def load_main_kg_sheet3() -> pd.DataFrame:
+    """Load Sheet3 (main updated KG dataset, 222 triples)."""
+    return _load_guncel_sheet(
+        "Sheet3",
+        ensure_cols=(
+            "page_title",
+            "head_qid",
+            "head_label",
+            "head_kind",
+            "head_type",
+            "tail_features",
+            "tail_qid",
+            "tail_label",
+            "tail_kind",
+            "tail_type",
+            "source",
+        ),
+    )
+
+
+@st.cache_data(show_spinner=False)
+def load_wd_dbp_relations_kg() -> pd.DataFrame:
+    """Load KG_WD_DBP (relations mapped/verified against Wikidata & DBpedia, 222 triples)."""
+    return _load_guncel_sheet(
+        "KG_WD_DBP",
+        ensure_cols=(
+            "page_title",
+            "head_qid",
+            "head_label",
+            "head_kind",
+            "head_type",
+            "tail_features",
+            "tail_qid",
+            "tail_label",
+            "tail_kind",
+            "tail_type",
+            "source",
+            "wd_relkey",
+            "wd_pid",
+            "wd_property_en",
+            "wd_property_tr",
+            "wd_direction",
+            "wd_check",
+            "wd_other_links",
+            "dbpedia_property",
+            "dbpedia_check",
+            "mapping_note",
+        ),
+    )
+
+
+@st.cache_data(show_spinner=False)
+def load_entity_types_kg() -> pd.DataFrame:
+    """Load KG_entity_tur (entity types retrieved from Wikidata & DBpedia, 222 triples)."""
+    return _load_guncel_sheet(
+        "KG_entity_tur",
+        ensure_cols=(
+            "task_id",
+            "page_title",
+            "head_qid",
+            "head_label",
+            "head_kind",
+            "head_type",
+            "wd_head_type_en",
+            "wd_head_type_tr",
+            "wd_head_type_qid",
+            "dbpedia_head_type_class",
+            "dbpedia_head_type_en",
+            "dbpedia_head_type_tr",
+            "tail_features",
+            "tail_qid",
+            "tail_label",
+            "tail_kind",
+            "tail_type",
+            "wd_tail_type_en",
+            "wd_tail_type_tr",
+            "wd_tail_type_qid",
+            "dbpedia_tail_type_class",
+            "dbpedia_tail_type_en",
+            "dbpedia_tail_type_tr",
+            "wd_pid",
+            "wd_property_en",
+            "wd_property_tr",
+            "wd_check",
+            "dbpedia_property",
+            "dbpedia_check",
+            "mapping_note",
+            "iliski_adi",
+            "cevap_turu",
+            "f4_metin",
+            "tur_not",
+            "dogrulama_notu",
+        ),
+    )
 
 
 @st.cache_data(show_spinner=False)

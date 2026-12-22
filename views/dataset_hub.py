@@ -11,40 +11,158 @@ import streamlit.components.v1 as components
 from core.data_loader import (
     build_before_after_diff,
     load_corrected_v3_kg,
+    load_entity_types_kg,
     load_kesin_kg,
+    load_main_kg_sheet3,
     load_raw_kg,
+    load_wd_dbp_relations_kg,
 )
 from core.evaluation import temiz
 from core.graph_viz import build_kg_graph_html
 
 
+def _build_wd_dbp_graph_df(df: pd.DataFrame, rel_mode: str) -> pd.DataFrame:
+    """Prepare a copy of KG_WD_DBP with the chosen relation label and verification note."""
+    out = df.copy()
+
+    def _pick_rel(r: pd.Series) -> str:
+        kg_r = str(r.get("relation", "")).strip()
+        wd_tr = str(r.get("wd_property_tr", "")).strip()
+        wd_pid = str(r.get("wd_pid", "")).strip()
+        dbp = str(r.get("dbpedia_property", "")).strip()
+        if rel_mode == "Wikidata (TR)":
+            return wd_tr or f"{kg_r} (KG)"
+        if rel_mode == "Wikidata (PID + TR)":
+            if wd_pid and wd_tr:
+                return f"{wd_pid}: {wd_tr}"
+            return wd_tr or wd_pid or f"{kg_r} (KG)"
+        if rel_mode == "DBpedia":
+            return dbp or f"{kg_r} (KG)"
+        return kg_r
+
+    def _make_note(r: pd.Series) -> str:
+        parts = []
+        kg_r = str(r.get("relation", "")).strip()
+        if kg_r:
+            parts.append(f"KG: {kg_r}")
+        wd_pid = str(r.get("wd_pid", "")).strip()
+        wd_tr = str(r.get("wd_property_tr", "")).strip()
+        wd_chk = str(r.get("wd_check", "")).strip()
+        if wd_pid or wd_tr:
+            parts.append(f"WD: {wd_pid} {wd_tr} ({wd_chk or '-'})".strip())
+        dbp = str(r.get("dbpedia_property", "")).strip()
+        dbp_chk = str(r.get("dbpedia_check", "")).strip()
+        if dbp:
+            parts.append(f"DBP: {dbp} ({dbp_chk or '-'})")
+        mnote = str(r.get("mapping_note", "")).strip()
+        if mnote:
+            parts.append(mnote)
+        return " | ".join(parts)
+
+    out["relation"] = out.apply(_pick_rel, axis=1)
+    out["graph_note"] = out.apply(_make_note, axis=1)
+    return out
+
+
+def _build_entity_type_graph_df(df: pd.DataFrame, et_mode: str) -> pd.DataFrame:
+    """Prepare a copy of KG_entity_tur with the selected WD/DBP entity types."""
+    out = df.copy()
+
+    def _pick_type(r: pd.Series, side: str) -> str:
+        kind = str(r.get(f"{side}_kind", "")).upper()
+        kg_t = str(r.get(f"{side}_type", "")).strip()
+        wd_t = str(r.get(f"wd_{side}_type_tr", "")).strip()
+        dbp_t = str(r.get(f"dbpedia_{side}_type_tr", "")).strip() or str(r.get(f"dbpedia_{side}_type_class", "")).strip()
+        if et_mode == "Wikidata Türleri":
+            if wd_t:
+                return wd_t
+            return "LITERAL" if "LITERAL" in kind else (kg_t or "Belirsiz")
+        if et_mode == "DBpedia Türleri":
+            if dbp_t:
+                return dbp_t
+            return "LITERAL" if "LITERAL" in kind else "Eşleşmedi"
+        return kg_t or "Belirsiz"
+
+    def _extra_type(r: pd.Series, side: str) -> str:
+        parts = []
+        wd_t = str(r.get(f"wd_{side}_type_tr", "")).strip()
+        wd_q = str(r.get(f"wd_{side}_type_qid", "")).strip()
+        dbp_t = str(r.get(f"dbpedia_{side}_type_tr", "")).strip()
+        dbp_c = str(r.get(f"dbpedia_{side}_type_class", "")).strip()
+        if wd_t:
+            parts.append(f"WD: {wd_t}" + (f" ({wd_q})" if wd_q else ""))
+        if dbp_t or dbp_c:
+            parts.append(f"DBP: {dbp_t or dbp_c}" + (f" [{dbp_c}]" if dbp_t and dbp_c else ""))
+        return " · ".join(parts)
+
+    out["head_type"] = out.apply(lambda r: _pick_type(r, "head"), axis=1)
+    out["tail_type"] = out.apply(lambda r: _pick_type(r, "tail"), axis=1)
+    out["head_extra_type"] = out.apply(lambda r: _extra_type(r, "head"), axis=1)
+    out["tail_extra_type"] = out.apply(lambda r: _extra_type(r, "tail"), axis=1)
+    out["graph_note"] = out.apply(
+        lambda r: " | ".join(
+            x
+            for x in [
+                f"F4: {r.get('f4_metin', '')}" if str(r.get("f4_metin", "")).strip() else "",
+                str(r.get("tur_not", "")).strip(),
+                str(r.get("dogrulama_notu", "")).strip(),
+            ]
+            if x
+        ),
+        axis=1,
+    )
+    return out
+
+
 def render_dataset_hub() -> None:
     st.markdown("## Dataset Havuzu & Bilgi Grafiği")
 
+    df_sheet3 = load_main_kg_sheet3()
+    df_wd_dbp = load_wd_dbp_relations_kg()
+    df_ent_tur = load_entity_types_kg()
+    df_v3, _ = load_corrected_v3_kg()
     df_kesin = load_kesin_kg()
-    df_v3, df_del = load_corrected_v3_kg()
     df_raw = load_raw_kg()
 
-    c_sw, c_up = st.columns([2.2, 1.0])
-    with c_sw:
-        ds_pick = st.segmented_control(
-            "Veri Seti Seçin",
-            [
-                f"Kesin KG ({len(df_kesin)})",
-                f"Düzeltilmiş KG v3 ({len(df_v3)})",
-                f"Ham Havuz ({len(df_raw)})",
-                "Yeni Dataset Yükle",
-            ],
-            default=f"Düzeltilmiş KG v3 ({len(df_v3)})",
-            key="hub_ds_pick",
-        ) or f"Düzeltilmiş KG v3 ({len(df_v3)})"
+    opt_sheet3 = f"Ana Veri · Sheet3 ({len(df_sheet3)})"
+    opt_wd_dbp = f"İlişkiler · KG_WD_DBP ({len(df_wd_dbp)})"
+    opt_ent_tur = f"Varlık Türleri · KG_Entity_Tür ({len(df_ent_tur)})"
+    opt_v3 = f"Düzeltilmiş KG v3 ({len(df_v3)})"
+    opt_kesin = f"Kesin KG ({len(df_kesin)})"
+    opt_raw = f"Ham Havuz ({len(df_raw)})"
+    opt_up = "Yeni Dataset Yükle"
 
-    df_active = df_v3
-    if ds_pick.startswith("Kesin"):
+    c_sw, c_up = st.columns([3.0, 1.0])
+    with c_sw:
+        ds_pick = (
+            st.segmented_control(
+                "Veri Kaynağı Seçin",
+                [opt_sheet3, opt_wd_dbp, opt_ent_tur, opt_v3, opt_kesin, opt_raw, opt_up],
+                default=opt_sheet3,
+                key="hub_ds_pick",
+            )
+            or opt_sheet3
+        )
+
+    source_kind = "standard"
+    df_active = df_sheet3
+
+    if ds_pick == opt_sheet3:
+        source_kind = "sheet3"
+        df_active = df_sheet3
+    elif ds_pick == opt_wd_dbp:
+        source_kind = "wd_dbp"
+        df_active = df_wd_dbp
+    elif ds_pick == opt_ent_tur:
+        source_kind = "entity_tur"
+        df_active = df_ent_tur
+    elif ds_pick == opt_v3:
+        df_active = df_v3
+    elif ds_pick == opt_kesin:
         df_active = df_kesin
-    elif ds_pick.startswith("Ham"):
+    elif ds_pick == opt_raw:
         df_active = df_raw
-    elif ds_pick.startswith("Yeni"):
+    elif ds_pick == opt_up:
         with c_up:
             up = st.file_uploader("Excel / CSV", type=["xlsx", "csv"], label_visibility="collapsed", key="hub_up")
         if up is not None:
@@ -64,66 +182,158 @@ def render_dataset_hub() -> None:
         return
 
     # ==========================================================================
-    # INSTANT "PAT PAT" POOL KPI + DISTRIBUTION CHARTS
+    # SOURCE-SPECIFIC KPI + DISTRIBUTION CHARTS
     # ==========================================================================
     total_t = len(df_active)
-    uniq_rel = df_active["relation"].nunique()
-    uniq_ent = len(set(df_active["head"].tolist() + df_active["tail"].tolist()))
-    lit_pct = (
-        df_active["tail_kind"].astype(str).str.upper().str.contains("LITERAL").mean() * 100
-        if "tail_kind" in df_active.columns and total_t > 0
-        else 0.0
-    )
+    df_graph = df_active
 
-    m1, m2, m3, m4 = st.columns(4)
-    m1.metric("Toplam Triple", f"{total_t:,}".replace(",", "."))
-    m2.metric("Benzersiz İlişki", f"{uniq_rel:,}".replace(",", "."))
-    m3.metric("Benzersiz Varlık", f"{uniq_ent:,}".replace(",", "."))
-    m4.metric("Entity / Literal", f"%{100 - lit_pct:.0f} / %{lit_pct:.0f}")
-
-    g1, g2, g3 = st.columns([1.2, 1.0, 1.1])
-
-    with g1:
-        rel_df = df_active["relation"].value_counts().head(12).reset_index()
-        rel_df.columns = ["İlişki", "Adet"]
-        rel_df["Oran (%)"] = (rel_df["Adet"] / total_t * 100).round(1)
-        ch_rel = (
-            alt.Chart(rel_df)
-            .mark_bar(color="#123C69", cornerRadiusEnd=4)
-            .encode(
-                x=alt.X("Adet:Q", title="Triple"),
-                y=alt.Y("İlişki:N", sort="-x", title=""),
-                tooltip=["İlişki", "Adet", alt.Tooltip("Oran (%):Q", format=".1f")],
-            )
-            .properties(height=270, title="İlişki Dağılımı (Top 12)")
+    if source_kind == "wd_dbp":
+        rel_mode = st.radio(
+            "İlişki Gösterimi (KG_WD_DBP)",
+            ["Wikidata (TR)", "Wikidata (PID + TR)", "DBpedia", "Orijinal KG"],
+            horizontal=True,
+            key="hub_wd_rel_mode",
         )
-        st.altair_chart(ch_rel, use_container_width=True)
+        df_graph = _build_wd_dbp_graph_df(df_active, rel_mode)
 
-    with g2:
-        if "tail_type" in df_active.columns:
-            tt_series = df_active["tail_type"].replace("", "Belirsiz").str.lower()
-            tt_df = tt_series.value_counts().head(10).reset_index()
-            tt_df.columns = ["Tür", "Adet"]
+        wd_mapped = int((df_active["wd_property_tr"] != "").sum())
+        wd_uniq_pid = int(df_active["wd_pid"].replace("", pd.NA).dropna().nunique())
+        wd_ok = int((df_active["wd_check"] == "Doğrulandı").sum())
+        dbp_ok = int((df_active["dbpedia_check"] == "Doğrulandı").sum())
+
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Toplam Triple", f"{total_t}")
+        m2.metric("WD İlişki / PID", f"{wd_mapped}/{total_t} · {wd_uniq_pid} PID")
+        m3.metric("WD Doğrulandı", f"%{wd_ok / total_t * 100:.1f} ({wd_ok})")
+        m4.metric("DBpedia Doğrulandı", f"%{dbp_ok / total_t * 100:.1f} ({dbp_ok})")
+
+        g1, g2, g3 = st.columns([1.2, 1.0, 1.1])
+
+        with g1:
+            if rel_mode == "DBpedia":
+                rel_series = df_active["dbpedia_property"].replace("", "(Eşleşmedi)")
+            else:
+                rel_series = df_graph["relation"]
+            rel_df = rel_series.value_counts().head(12).reset_index()
+            rel_df.columns = ["İlişki", "Adet"]
+            rel_df["Oran (%)"] = (rel_df["Adet"] / total_t * 100).round(1)
+            ch_rel = (
+                alt.Chart(rel_df)
+                .mark_bar(color="#123C69", cornerRadiusEnd=4)
+                .encode(
+                    x=alt.X("Adet:Q", title="Triple"),
+                    y=alt.Y("İlişki:N", sort="-x", title=""),
+                    tooltip=["İlişki", "Adet", alt.Tooltip("Oran (%):Q", format=".1f")],
+                )
+                .properties(height=270, title=f"İlişki Dağılımı · {rel_mode} (Top 12)")
+            )
+            st.altair_chart(ch_rel, use_container_width=True)
+
+        with g2:
+            wd_vc = df_active["wd_check"].replace("", "Eşleşmedi").value_counts().reset_index()
+            wd_vc.columns = ["Durum", "Adet"]
+            wd_vc["Kaynak"] = "Wikidata"
+            dbp_vc = df_active["dbpedia_check"].replace("", "Eşleşmedi").value_counts().reset_index()
+            dbp_vc.columns = ["Durum", "Adet"]
+            dbp_vc["Kaynak"] = "DBpedia"
+            chk_df = pd.concat([wd_vc, dbp_vc], ignore_index=True)
+            ch_chk = (
+                alt.Chart(chk_df)
+                .mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4)
+                .encode(
+                    x=alt.X("Durum:N", title="", sort=["Doğrulandı", "Bulunamadı", "Farklı değer", "Eşleşmedi"], axis=alt.Axis(labelAngle=-15)),
+                    y=alt.Y("Adet:Q", title="Triple"),
+                    color=alt.Color(
+                        "Kaynak:N",
+                        scale=alt.Scale(domain=["Wikidata", "DBpedia"], range=["#123C69", "#D9822B"]),
+                        legend=alt.Legend(orient="top", title=""),
+                    ),
+                    xOffset="Kaynak:N",
+                    tooltip=["Kaynak", "Durum", "Adet"],
+                )
+                .properties(height=270, title="Doğrulama Durumu (WD vs DBpedia)")
+            )
+            st.altair_chart(ch_chk, use_container_width=True)
+
+        with g3:
+            if rel_mode == "DBpedia":
+                sec_series = df_active["wd_property_tr"].replace("", "(Eşleşmedi)")
+                sec_title = "Wikidata Property (Top 10)"
+            else:
+                sec_series = df_active["dbpedia_property"].replace("", "(Eşleşmedi)")
+                sec_title = "DBpedia Property (Top 10)"
+            sec_df = sec_series.value_counts().head(10).reset_index()
+            sec_df.columns = ["Property", "Adet"]
+            sec_df["Oran (%)"] = (sec_df["Adet"] / total_t * 100).round(1)
+            ch_sec = (
+                alt.Chart(sec_df)
+                .mark_bar(color="#2E7D6B", cornerRadiusEnd=4)
+                .encode(
+                    x=alt.X("Adet:Q", title="Triple"),
+                    y=alt.Y("Property:N", sort="-x", title=""),
+                    tooltip=["Property", "Adet", alt.Tooltip("Oran (%):Q", format=".1f")],
+                )
+                .properties(height=270, title=sec_title)
+            )
+            st.altair_chart(ch_sec, use_container_width=True)
+
+    elif source_kind == "entity_tur":
+        et_mode = st.radio(
+            "Varlık Türü Kaynağı (KG_Entity_Tür)",
+            ["Wikidata Türleri", "DBpedia Türleri", "Orijinal KG Türleri"],
+            horizontal=True,
+            key="hub_et_mode",
+        )
+        df_graph = _build_entity_type_graph_df(df_active, et_mode)
+
+        wd_h = int((df_active["wd_head_type_tr"] != "").sum())
+        wd_t = int((df_active["wd_tail_type_tr"] != "").sum())
+        dbp_h = int((df_active["dbpedia_head_type_tr"] != "").sum())
+        dbp_t = int((df_active["dbpedia_tail_type_tr"] != "").sum())
+        uniq_types = len(set(df_graph["head_type"].tolist() + df_graph["tail_type"].tolist()) - {"", "Belirsiz", "Eşleşmedi", "LITERAL"})
+
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Toplam Triple", f"{total_t}")
+        m2.metric("WD Head / Tail Türü", f"{wd_h} / {wd_t}")
+        m3.metric("DBpedia Head / Tail Türü", f"{dbp_h} / {dbp_t}")
+        m4.metric("Benzersiz Tür (Seçili)", f"{uniq_types}")
+
+        g1, g2, g3 = st.columns([1.15, 1.05, 1.15])
+
+        with g1:
+            ht_df = df_graph["head_type"].replace("", "Belirsiz").value_counts().head(12).reset_index()
+            ht_df.columns = ["Head Türü", "Adet"]
+            ht_df["Oran (%)"] = (ht_df["Adet"] / total_t * 100).round(1)
+            ch_ht = (
+                alt.Chart(ht_df)
+                .mark_bar(color="#123C69", cornerRadiusEnd=4)
+                .encode(
+                    x=alt.X("Adet:Q", title="Triple"),
+                    y=alt.Y("Head Türü:N", sort="-x", title=""),
+                    tooltip=["Head Türü", "Adet", alt.Tooltip("Oran (%):Q", format=".1f")],
+                )
+                .properties(height=270, title=f"Head Türü · {et_mode} (Top 12)")
+            )
+            st.altair_chart(ch_ht, use_container_width=True)
+
+        with g2:
+            tt_df = df_graph["tail_type"].replace("", "Belirsiz").value_counts().head(12).reset_index()
+            tt_df.columns = ["Tail Türü", "Adet"]
             tt_df["Oran (%)"] = (tt_df["Adet"] / total_t * 100).round(1)
             ch_tt = (
                 alt.Chart(tt_df)
                 .mark_bar(color="#D9822B", cornerRadiusEnd=4)
                 .encode(
                     x=alt.X("Oran (%):Q", title="Yüzde (%)"),
-                    y=alt.Y("Tür:N", sort="-x", title=""),
-                    tooltip=["Tür", "Adet", alt.Tooltip("Oran (%):Q", format=".1f")],
+                    y=alt.Y("Tail Türü:N", sort="-x", title=""),
+                    tooltip=["Tail Türü", "Adet", alt.Tooltip("Oran (%):Q", format=".1f")],
                 )
-                .properties(height=270, title="Hedef Türü Dağılımı (%)")
+                .properties(height=270, title=f"Tail Türü · {et_mode} (%)")
             )
             st.altair_chart(ch_tt, use_container_width=True)
 
-    with g3:
-        if {"head_type", "tail_type"}.issubset(df_active.columns):
-            pairs = (
-                df_active["head_type"].replace("", "?").str.lower()
-                + " → "
-                + df_active["tail_type"].replace("", "?").str.lower()
-            )
+        with g3:
+            pairs = df_graph["head_type"].replace("", "?") + " → " + df_graph["tail_type"].replace("", "?")
             p_df = pairs.value_counts().head(10).reset_index()
             p_df.columns = ["Tür Çifti", "Adet"]
             p_df["Oran (%)"] = (p_df["Adet"] / total_t * 100).round(1)
@@ -135,14 +345,98 @@ def render_dataset_hub() -> None:
                     y=alt.Y("Tür Çifti:N", sort="-x", title=""),
                     tooltip=["Tür Çifti", "Adet", alt.Tooltip("Oran (%):Q", format=".1f")],
                 )
-                .properties(height=270, title="Head → Tail Tür Çiftleri")
+                .properties(height=270, title=f"Head → Tail · {et_mode}")
             )
             st.altair_chart(ch_p, use_container_width=True)
 
+    else:
+        uniq_rel = df_active["relation"].nunique()
+        uniq_ent = len(set(df_active["head"].tolist() + df_active["tail"].tolist()))
+        lit_pct = (
+            df_active["tail_kind"].astype(str).str.upper().str.contains("LITERAL").mean() * 100
+            if "tail_kind" in df_active.columns and total_t > 0
+            else 0.0
+        )
+
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Toplam Triple", f"{total_t:,}".replace(",", "."))
+        m2.metric("Benzersiz İlişki", f"{uniq_rel:,}".replace(",", "."))
+        m3.metric("Benzersiz Varlık", f"{uniq_ent:,}".replace(",", "."))
+        m4.metric("Entity / Literal", f"%{100 - lit_pct:.0f} / %{lit_pct:.0f}")
+
+        g1, g2, g3 = st.columns([1.2, 1.0, 1.1])
+
+        with g1:
+            rel_df = df_active["relation"].value_counts().head(12).reset_index()
+            rel_df.columns = ["İlişki", "Adet"]
+            rel_df["Oran (%)"] = (rel_df["Adet"] / total_t * 100).round(1)
+            ch_rel = (
+                alt.Chart(rel_df)
+                .mark_bar(color="#123C69", cornerRadiusEnd=4)
+                .encode(
+                    x=alt.X("Adet:Q", title="Triple"),
+                    y=alt.Y("İlişki:N", sort="-x", title=""),
+                    tooltip=["İlişki", "Adet", alt.Tooltip("Oran (%):Q", format=".1f")],
+                )
+                .properties(height=270, title="İlişki Dağılımı (Top 12)")
+            )
+            st.altair_chart(ch_rel, use_container_width=True)
+
+        with g2:
+            if "tail_type" in df_active.columns:
+                tt_series = df_active["tail_type"].replace("", "Belirsiz").str.lower()
+                tt_df = tt_series.value_counts().head(10).reset_index()
+                tt_df.columns = ["Tür", "Adet"]
+                tt_df["Oran (%)"] = (tt_df["Adet"] / total_t * 100).round(1)
+                ch_tt = (
+                    alt.Chart(tt_df)
+                    .mark_bar(color="#D9822B", cornerRadiusEnd=4)
+                    .encode(
+                        x=alt.X("Oran (%):Q", title="Yüzde (%)"),
+                        y=alt.Y("Tür:N", sort="-x", title=""),
+                        tooltip=["Tür", "Adet", alt.Tooltip("Oran (%):Q", format=".1f")],
+                    )
+                    .properties(height=270, title="Hedef Türü Dağılımı (%)")
+                )
+                st.altair_chart(ch_tt, use_container_width=True)
+
+        with g3:
+            if {"head_type", "tail_type"}.issubset(df_active.columns):
+                pairs = (
+                    df_active["head_type"].replace("", "?").str.lower()
+                    + " → "
+                    + df_active["tail_type"].replace("", "?").str.lower()
+                )
+                p_df = pairs.value_counts().head(10).reset_index()
+                p_df.columns = ["Tür Çifti", "Adet"]
+                p_df["Oran (%)"] = (p_df["Adet"] / total_t * 100).round(1)
+                ch_p = (
+                    alt.Chart(p_df)
+                    .mark_bar(color="#2E7D6B", cornerRadiusEnd=4)
+                    .encode(
+                        x=alt.X("Adet:Q", title="Triple"),
+                        y=alt.Y("Tür Çifti:N", sort="-x", title=""),
+                        tooltip=["Tür Çifti", "Adet", alt.Tooltip("Oran (%):Q", format=".1f")],
+                    )
+                    .properties(height=270, title="Head → Tail Tür Çiftleri")
+                )
+                st.altair_chart(ch_p, use_container_width=True)
+
     # ==========================================================================
-    # INTERACTIVE VIS.JS KNOWLEDGE GRAPH + BEFORE/AFTER TABLE
+    # INTERACTIVE VIS.JS KNOWLEDGE GRAPH + SOURCE TABLE + BEFORE/AFTER TABLE
     # ==========================================================================
-    t_kg, t_diff = st.tabs(["Bilgi Grafiği (Vis.js)", "Önce → Sonra Tablosu"])
+    tab_labels = ["Bilgi Grafiği (Vis.js)"]
+    if source_kind == "wd_dbp":
+        tab_labels.append("KG_WD_DBP Tablosu")
+    elif source_kind == "entity_tur":
+        tab_labels.append("KG_Entity_Tür Tablosu")
+    elif source_kind == "sheet3":
+        tab_labels.append("Ana Veri Tablosu (Sheet3)")
+    else:
+        tab_labels.append("Veri Tablosu")
+    tab_labels.append("Önce → Sonra Tablosu")
+
+    t_kg, t_tbl, t_diff = st.tabs(tab_labels)
 
     with t_kg:
         f1, f2, f3 = st.columns([1.1, 1.5, 0.9])
@@ -150,27 +444,129 @@ def render_dataset_hub() -> None:
             mode = st.radio("Filtre", ["Varlık", "İlişki", "Top 25"], horizontal=True, key="hub_kg_mode")
         center_node = ""
         if mode == "Varlık":
-            ents = sorted(df_active["head"].dropna().unique().tolist())
+            ents = sorted(df_graph["head"].dropna().unique().tolist())
             def_i = ents.index("Salt Lake City") if "Salt Lake City" in ents else 0
             with f2:
                 sel_e = st.multiselect("Varlık(lar)", ents, default=[ents[def_i]] if ents else [], key="hub_kg_ent")
-            df_sub = df_active[df_active["head"].isin(sel_e)].copy() if sel_e else df_active.head(20).copy()
+            df_sub = df_graph[df_graph["head"].isin(sel_e)].copy() if sel_e else df_graph.head(20).copy()
             center_node = sel_e[0] if sel_e else ""
         elif mode == "İlişki":
-            rels = df_active["relation"].value_counts().index.tolist()
+            rels = df_graph["relation"].value_counts().index.tolist()
             with f2:
                 sel_r = st.selectbox("İlişki", rels, key="hub_kg_rel")
             with f3:
                 lim = st.slider("Limit", 5, 45, 20, key="hub_kg_lim")
-            df_sub = df_active[df_active["relation"] == sel_r].head(lim).copy()
+            df_sub = df_graph[df_graph["relation"] == sel_r].head(lim).copy()
         else:
             with f3:
                 lim = st.slider("Limit", 10, 45, 25, key="hub_kg_lim2")
-            top_h = df_active["head"].value_counts().head(8).index.tolist()
-            df_sub = df_active[df_active["head"].isin(top_h)].head(lim).copy()
+            top_h = df_graph["head"].value_counts().head(8).index.tolist()
+            df_sub = df_graph[df_graph["head"].isin(top_h)].head(lim).copy()
 
         if not df_sub.empty:
             components.html(build_kg_graph_html(df_sub, height=540, center_node=center_node), height=555, scrolling=False)
+
+    with t_tbl:
+        if source_kind == "wd_dbp":
+            fc1, fc2 = st.columns([1.8, 1.2])
+            with fc1:
+                q_t = st.text_input("Ara", placeholder="varlık, PID, property veya not...", label_visibility="collapsed", key="hub_wd_q")
+            with fc2:
+                chk_opts = ["Tümü", "Doğrulandı", "Bulunamadı", "Farklı değer"]
+                chk_f = st.selectbox("WD Doğrulama", chk_opts, label_visibility="collapsed", key="hub_wd_chk")
+            v = df_active.copy()
+            if chk_f != "Tümü":
+                v = v[v["wd_check"] == chk_f]
+            if q_t.strip():
+                ql = q_t.strip().lower()
+                v = v[v.astype(str).apply(lambda c: c.str.lower().str.contains(ql, regex=False)).any(axis=1)]
+            cols = [
+                "task_id", "head", "relation", "wd_pid", "wd_property_tr", "wd_direction",
+                "wd_check", "dbpedia_property", "dbpedia_check", "tail", "mapping_note",
+            ]
+            st.dataframe(
+                v[[c for c in cols if c in v.columns]].rename(
+                    columns={
+                        "task_id": "ID",
+                        "head": "Head",
+                        "relation": "KG İlişki",
+                        "wd_pid": "WD PID",
+                        "wd_property_tr": "WD İlişki (TR)",
+                        "wd_direction": "Yön",
+                        "wd_check": "WD Durum",
+                        "dbpedia_property": "DBpedia Property",
+                        "dbpedia_check": "DBP Durum",
+                        "tail": "Tail",
+                        "mapping_note": "Not",
+                    }
+                ),
+                use_container_width=True,
+                hide_index=True,
+                height=420,
+            )
+        elif source_kind == "entity_tur":
+            q_t = st.text_input("Ara", placeholder="varlık, WD türü, DBpedia sınıfı veya not...", label_visibility="collapsed", key="hub_et_q")
+            v = df_active.copy()
+            if q_t.strip():
+                ql = q_t.strip().lower()
+                v = v[v.astype(str).apply(lambda c: c.str.lower().str.contains(ql, regex=False)).any(axis=1)]
+            cols = [
+                "task_id", "head", "head_type", "wd_head_type_tr", "dbpedia_head_type_tr",
+                "relation", "tail", "tail_type", "wd_tail_type_tr", "dbpedia_tail_type_tr",
+                "f4_metin", "tur_not", "dogrulama_notu",
+            ]
+            st.dataframe(
+                v[[c for c in cols if c in v.columns]].rename(
+                    columns={
+                        "task_id": "ID",
+                        "head": "Head",
+                        "head_type": "KG Head Tür",
+                        "wd_head_type_tr": "WD Head Tür",
+                        "dbpedia_head_type_tr": "DBP Head Tür",
+                        "relation": "İlişki",
+                        "tail": "Tail",
+                        "tail_type": "KG Tail Tür",
+                        "wd_tail_type_tr": "WD Tail Tür",
+                        "dbpedia_tail_type_tr": "DBP Tail Tür",
+                        "f4_metin": "F4 İlişki",
+                        "tur_not": "Tür Notu",
+                        "dogrulama_notu": "Doğrulama Notu",
+                    }
+                ),
+                use_container_width=True,
+                hide_index=True,
+                height=420,
+            )
+        elif source_kind == "sheet3":
+            fc1, fc2 = st.columns([1.8, 1.2])
+            with fc1:
+                q_t = st.text_input("Ara", placeholder="varlık, ilişki veya tail...", label_visibility="collapsed", key="hub_s3_q")
+            with fc2:
+                src_opts = ["Tümü"] + sorted([x for x in df_active["source"].unique().tolist() if x])
+                src_f = st.selectbox("Kaynak Bölümü", src_opts, label_visibility="collapsed", key="hub_s3_src")
+            v = df_active.copy()
+            if src_f != "Tümü":
+                v = v[v["source"] == src_f]
+            if q_t.strip():
+                ql = q_t.strip().lower()
+                v = v[v.astype(str).apply(lambda c: c.str.lower().str.contains(ql, regex=False)).any(axis=1)]
+            cols = [
+                "task_id", "page_title", "head", "head_type", "relation",
+                "tail", "tail_type", "tail_kind", "tail_features", "source",
+            ]
+            st.dataframe(
+                v[[c for c in cols if c in v.columns]],
+                use_container_width=True,
+                hide_index=True,
+                height=420,
+            )
+        else:
+            q_t = st.text_input("Ara", placeholder="varlık, ilişki veya hedef...", label_visibility="collapsed", key="hub_std_q")
+            v = df_active.copy()
+            if q_t.strip():
+                ql = q_t.strip().lower()
+                v = v[v.astype(str).apply(lambda c: c.str.lower().str.contains(ql, regex=False)).any(axis=1)]
+            st.dataframe(v.head(500), use_container_width=True, hide_index=True, height=420)
 
     with t_diff:
         df_diff = build_before_after_diff()

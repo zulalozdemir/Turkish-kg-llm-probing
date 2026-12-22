@@ -11,7 +11,7 @@ Türkçe Bilgi Grafikleri (Knowledge Graphs) kullanılarak Büyük Dil Modelleri
 ## Özellikler
 
 1. **Canlı Probing Stüdyosu ("Borsa Ekranı")**
-   - **Complexity Bar (`Low` / `Medium` / `High`):** Örnek triple'ları zorluk seviyesine göre filtreleme (`data/demo_examples.json`), `Kesin KG (116)` veya anlık `Özel Triple` testi.
+   - **Çoklu Veri Kaynağı & Complexity Bar (`Low` / `Medium` / `High`):** `Sunum Örnekleri`, güncel Excel'den ayrı kaynaklar (`Ana Veri · Sheet3 (222)`, `WD/DBP İlişkiler · KG_WD_DBP (222)`, `WD/DBP Türler · KG_Entity_Tür (222)`), `Kesin KG (116)` veya anlık `Özel Triple` testi.
    - **Çoklu Model Seçimi:** OpenRouter üzerinden `Gemma 3 27B`, `DeepSeek V3`, `Nemotron`, `Qwen` veya özel model ID'leri (`Thinking Kapalı` opsiyonlu).
    - **İnteraktif Danışman & Ablasyon Anahtarları:**
      - `Human Prompt` (`Direct QA`, `Cloze ([MASK])`, `Type-Aware QA`) ↔ **`LLM Advisor`**
@@ -19,8 +19,8 @@ Türkçe Bilgi Grafikleri (Knowledge Graphs) kullanılarak Büyük Dil Modelleri
      - **`İlişkiyi Çıkar` (Ablasyon)** ve **`Top-5 Aday Modu`**
    - **Anlık Ticker & Hatalı Doğrulama:** Koşumlar arası `▲/▼` fark göstergeleri, otomatik karşılaştırma grafikleri ve her hatalı satırda tek tık **`Ters Yön (Tail→Head)`**, **`Evet/Hayır`** doğrulama ve **`LLM Advisor`** aksiyonları.
 2. **Dataset Havuzu & İnteraktif Bilgi Grafiği**
-   - `Kesin KG (116)`, `Düzeltilmiş KG v3 (530)`, `Ham Havuz (3.582)` veya yeni yüklenen `.xlsx/.csv` veri setleri için anlık ilişki/tür dağılım grafikleri.
-   - **Vis.js (`vis-network`)** tabanlı interaktif Knowledge Graph gezgini ve `Önce → Sonra` manuel düzeltme tablosu.
+   - Güncel Excel'den 3 ayrı veri kaynağı: **`Ana Veri · Sheet3 (222)`**, **`İlişkiler · KG_WD_DBP (222)`** (Wikidata/DBpedia ilişki eşleştirme ve doğrulama istatistikleri) ve **`Varlık Türleri · KG_Entity_Tür (222)`** (Wikidata/DBpedia varlık türü dağılımları); ayrıca `Düzeltilmiş KG v3 (530)`, `Kesin KG (116)`, `Ham Havuz (3.582)` veya yeni yüklenen `.xlsx/.csv` dosyaları.
+   - **Vis.js (`vis-network`)** tabanlı interaktif Knowledge Graph gezgini, kaynak veri tabloları ve `Önce → Sonra` manuel düzeltme tablosu.
 3. **Kayıtlı Sonuçlar**
    - Önceden alınmış `.xlsx` / `.jsonl` deney sonuçları ve hata analizi (`0 / A / B / C`) grafikleri, ilişki ısı haritası ve yeni dosya yükleme desteği.
 
@@ -68,12 +68,13 @@ kg_probing_app/
 │   ├── dataset_hub.py         # Sekme 2: Dataset Havuzu & Bilgi Grafiği
 │   └── results_compact.py     # Sekme 3: Kayıtlı Sonuçlar
 └── data/
-    ├── demo_examples.json     # Low / Medium / High sunum örnekleri
-    ├── kesin_kg.xlsx          # 116 triple probing veri seti
-    ├── kg_duzeltilmis_v3.xlsx # 530 düzeltilmiş KG triple'ı
-    ├── raw_triples.csv        # Ham BenchmarkV2 triple havuzu
-    ├── report_benchmarks.json # Ara rapor benchmark metrikleri
-    └── results/               # Örnek önceden çalıştırılmış model sonuçları
+    ├── demo_examples.json       # Low / Medium / High sunum örnekleri
+    ├── kg_guncel_kaynaklar.xlsx # Güncel KG Excel (Sheet3, KG_WD_DBP, KG_entity_tur)
+    ├── kesin_kg.xlsx            # 116 triple probing veri seti
+    ├── kg_duzeltilmis_v3.xlsx   # 530 düzeltilmiş KG triple'ı
+    ├── raw_triples.csv          # Ham BenchmarkV2 triple havuzu
+    ├── report_benchmarks.json   # Ara rapor benchmark metrikleri
+    └── results/                 # Örnek önceden çalıştırılmış model sonuçları
 ```
 
 ---

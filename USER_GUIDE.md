@@ -28,7 +28,7 @@ Bu ekran, canlı interaktif demo merkezidir. Model, zorluk seviyesi ve yöntem a
 ### A. Üst Kontrol Paneli (Veri & Model Seçimi)
 | Kontrol | Ne İşe Yarar? | Nasıl Kullanılır? |
 |---|---|---|
-| **Kaynak** | Test edilecek triple'ların nereden geleceğini seçer. | • **Sunum Örnekleri:** `data/demo_examples.json` içindeki seçilmiş örnekler.<br>• **Kesin KG:** 116 triple'lık ana probing veri seti.<br>• **Özel Triple:** Jüri anında yeni bir soru sorarsa (`Head`, `Relation`, `Tail`, `Tail Type`, `Wikidata Tanımı`) elle yazıp test etme. |
+| **Kaynak** | Test edilecek triple'ların nereden geleceğini seçer. | • **Sunum Örnekleri:** `data/demo_examples.json` içindeki seçilmiş örnekler.<br>• **Ana Veri (Sheet3):** Güncel Excel ana verisindeki 222 triple.<br>• **WD/DBP İlişkiler (`KG_WD_DBP`):** Wikidata (`wd_property_tr` / PID) veya DBpedia ilişkileriyle sorgulama.<br>• **WD/DBP Türler (`KG_Entity_Tür`):** Wikidata veya DBpedia varlık türleriyle Type-Aware / Tür İpucu sorgulama.<br>• **Kesin KG:** 116 triple'lık önceki probing veri seti.<br>• **Özel Triple:** Jüri anında yeni bir soru sorarsa elle yazıp test etme. |
 | **Complexity Bar** | Yalnızca `Sunum Örnekleri` seçiliyken aktiftir; örnekleri zorluk seviyesine göre filtreler. | `Low` (temel başkent/konum), `Medium` (orta düzey), `High` (belirsiz/uzmanlık gerektiren vakalar) veya `Tümü`. |
 | **Model(ler) & Özel Model ID** | Sorgulanacak 1 veya birden fazla LLM seçmenizi sağlar. | Listeden `Gemma 3 27B`, `DeepSeek V3`, `Nemotron`, `Qwen` vb. seçebilir veya alttaki kutuya herhangi bir OpenRouter Model ID yazabilirsiniz. Birden fazla model seçerseniz aynı soruyu yan yana karşılaştırır. |
 | **Örnek Triple'lar** | Seçili zorluk grubundan hangi triple'ların çalıştırılacağını belirler. | Sunumda hız için 3–5 örnek seçili bırakmanız önerilir. |
@@ -67,10 +67,10 @@ Bu ekran, canlı interaktif demo merkezidir. Model, zorluk seviyesi ve yöntem a
 
 ## 3. Modül 2 · Dataset Havuzu & Bilgi Grafiği
 
-- **Veri Seti Seçin:** `Kesin KG (116)`, `Düzeltilmiş KG v3 (530)`, `Ham Havuz (3.582)` veya `Yeni Dataset Yükle` (`.xlsx` / `.csv`).
-- **Anlık Açılan 3 Grafik:** `İlişki Dağılımı (Top 12)`, `Hedef Türü Dağılımı (%)`, `Head → Tail Tür Çiftleri`.
-- **Bilgi Grafiği (Vis.js):** `Varlık`, `İlişki` veya `Top 25` filtresi; düğüm sürükleme, yakınlaştırma, `Ekrana Sığdır`, `Fiziği Aç/Durdur` ve tıklanabilir **Wikidata QID** detay kartı.
-- **Önce → Sonra Tablosu:** Ham KG ile düzeltilmiş KG v3 arasındaki farkların aranabilir tablosu.
+- **Veri Kaynağı Seçin:** Güncel Excel'den 3 ayrı veri kaynağı — **`Ana Veri · Sheet3 (222)`**, **`İlişkiler · KG_WD_DBP (222)`** (Wikidata / DBpedia ilişki eşleştirme ve doğrulama istatistikleri) ve **`Varlık Türleri · KG_Entity_Tür (222)`** (Wikidata / DBpedia varlık türleri) — ayrıca `Düzeltilmiş KG v3 (530)`, `Kesin KG (116)`, `Ham Havuz (3.582)` veya `Yeni Dataset Yükle` (`.xlsx` / `.csv`).
+- **Anlık Açılan 3 Grafik:** Seçili kaynağa göre dinamik KPI'lar ve 3 Altair grafiği (Sheet3 için ilişki/tür dağılımı; `KG_WD_DBP` için WD/DBpedia ilişki dağılımları ve doğrulama karşılaştırması; `KG_Entity_Tür` için WD/DBpedia Head/Tail tür dağılımları).
+- **Bilgi Grafiği (Vis.js):** `Varlık`, `İlişki` veya `Top 25` filtresi; düğüm sürükleme, yakınlaştırma, `Ekrana Sığdır`, `Fiziği Aç/Durdur` ve tıklanabilir **Wikidata QID / WD-DBP detay kartı**.
+- **Kaynak Veri Tablosu & Önce → Sonra Tablosu:** Seçili Excel sayfasının aranabilir/filtrelenebilir tablosu ve ham KG ile düzeltilmiş KG v3 arasındaki farklar.
 
 ---
 

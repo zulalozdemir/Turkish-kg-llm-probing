@@ -89,7 +89,9 @@ def build_kg_graph_html(
         t_kind = str(r.get("tail_kind", "ENTITY") or "ENTITY").strip()
         t_label = str(r.get("tail_label", "") or "").strip()
         t_feat = str(r.get("tail_features", r.get("tail_feature", "")) or "").strip()
-        note = str(r.get("degisiklik_notu", r.get("KG yapısı", "")) or "").strip()
+        note = str(r.get("graph_note", r.get("degisiklik_notu", r.get("KG yapısı", ""))) or "").strip()
+        h_extra = str(r.get("head_extra_type", "") or "").strip()
+        t_extra = str(r.get("tail_extra_type", "") or "").strip()
 
         if h not in nodes_map:
             col = _pick_color(h_kind, h_type)
@@ -98,6 +100,7 @@ def build_kg_graph_html(
                 "label": h,
                 "role": "Head",
                 "entity_type": h_type or "Varlık",
+                "extra_type": h_extra,
                 "qid": h_qid,
                 "kind": h_kind,
                 "wikidata_label": "",
@@ -111,6 +114,7 @@ def build_kg_graph_html(
                 "label": t,
                 "role": "Tail",
                 "entity_type": t_type or "Hedef",
+                "extra_type": t_extra,
                 "qid": t_qid,
                 "kind": t_kind,
                 "wikidata_label": t_label,
@@ -164,6 +168,7 @@ def build_kg_graph_html(
                 "shadow": {"enabled": True, "color": "rgba(18,60,105,0.14)", "size": 7, "x": 0, "y": 2},
                 "meta": {
                     "entity_type": n["entity_type"],
+                    "extra_type": n.get("extra_type", ""),
                     "qid": n["qid"],
                     "kind": n["kind"],
                     "wikidata_label": n["wikidata_label"],
@@ -345,6 +350,7 @@ function initGraph() {{
         ? `<a class="qid-link" href="https://www.wikidata.org/wiki/${{m.qid}}" target="_blank">${{m.qid}} ↗</a>`
         : `<span style="color:#64748B;">QID yok</span>`;
       const wd = m.wikidata_label ? `<div style="margin-top:3px;"><b>Wikidata Etiketi:</b> ${{m.wikidata_label}}</div>` : "";
+      const ext = m.extra_type ? `<div style="margin-top:3px;color:#334155;"><b>WD / DBP Tür:</b> ${{m.extra_type}}</div>` : "";
       info.innerHTML = `
         <div class="info-title">${{n.label}}</div>
         <div style="margin-bottom:4px;">
@@ -353,7 +359,7 @@ function initGraph() {{
           ${{qidHtml}}
         </div>
         <div><b>Bağlantı Sayısı:</b> ${{m.degree || 0}} triple</div>
-        ${{wd}}
+        ${{wd}}${{ext}}
       `;
     }} else if (params.edges.length > 0) {{
       const e = edges.get(params.edges[0]);

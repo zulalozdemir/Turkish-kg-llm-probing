@@ -10,7 +10,12 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from core.data_loader import load_kesin_kg
+from core.data_loader import (
+    load_entity_types_kg,
+    load_kesin_kg,
+    load_main_kg_sheet3,
+    load_wd_dbp_relations_kg,
+)
 from core.evaluation import evaluate_prediction, hedef_varyantlari, temiz
 from core.openrouter_client import PRESET_MODELS, build_excel_report_bytes, call_openrouter
 from core.probing_engine import (
@@ -59,18 +64,28 @@ def render_live_studio(api_key: str) -> None:
     st.markdown("## Canlı Probing Stüdyosu")
 
     demo_examples = load_demo_examples()
+    df_sheet3 = load_main_kg_sheet3()
+    df_wd_dbp = load_wd_dbp_relations_kg()
+    df_ent_tur = load_entity_types_kg()
     df_kesin = load_kesin_kg()
 
     # ==========================================================================
     # 1. COMPACT CONTROL DECK
     # ==========================================================================
     with st.container(border=True):
-        r1_c1, r1_c2, r1_c3 = st.columns([1.2, 1.35, 1.45])
+        r1_c1, r1_c2, r1_c3 = st.columns([1.85, 1.05, 1.3])
 
         with r1_c1:
             source_mode = st.segmented_control(
                 "Kaynak",
-                ["Sunum Örnekleri", "Kesin KG", "Özel Triple"],
+                [
+                    "Sunum Örnekleri",
+                    "Ana Veri (Sheet3)",
+                    "WD/DBP İlişkiler",
+                    "WD/DBP Türler",
+                    "Kesin KG",
+                    "Özel Triple",
+                ],
                 default="Sunum Örnekleri",
                 key="studio_src",
             ) or "Sunum Örnekleri"
@@ -121,6 +136,139 @@ def render_live_studio(api_key: str) -> None:
             )
             for lbl in picked_labels:
                 selected_triples.append(pool[labels.index(lbl)])
+        elif source_mode == "Ana Veri (Sheet3)":
+            s3_labels = [
+                f"{r['task_id']} | {r['head']} — {r['relation']} → {r['tail']}"
+                for _, r in df_sheet3.iterrows()
+            ]
+            picked_s3 = st.multiselect(
+                "Ana Veri · Sheet3 Triple'ları (222)",
+                s3_labels,
+                default=s3_labels[:3],
+                max_selections=12,
+                key="studio_s3_picks",
+            )
+            for lbl in picked_s3:
+                r = df_sheet3.iloc[s3_labels.index(lbl)]
+                selected_triples.append(
+                    {
+                        "id": r["task_id"],
+                        "complexity": "Sheet3",
+                        "head": r["head"],
+                        "head_type": r["head_type"],
+                        "relation": r["relation"],
+                        "tail": r["tail"],
+                        "tail_label": r["tail_label"],
+                        "tail_type": r["tail_type"],
+                        "tail_features": r["tail_features"],
+                        "wikidata_definition": "",
+                    }
+                )
+        elif source_mode == "WD/DBP İlişkiler":
+            wd_rel_src = st.radio(
+                "İlişki Kaynağı (KG_WD_DBP)",
+                ["Wikidata (wd_property_tr)", "DBpedia (dbpedia_property)", "Orijinal KG"],
+                horizontal=True,
+                key="studio_wd_rel_src",
+            )
+            wd_labels = []
+            wd_chosen_rels = []
+            for _, r in df_wd_dbp.iterrows():
+                if wd_rel_src.startswith("Wikidata"):
+                    chosen_r = r["wd_property_tr"] or r["relation"]
+                    tag = f"{r['wd_pid']}: {chosen_r}" if r["wd_pid"] else chosen_r
+                elif wd_rel_src.startswith("DBpedia"):
+                    chosen_r = r["dbpedia_property"] or r["relation"]
+                    tag = chosen_r
+                else:
+                    chosen_r = r["relation"]
+                    tag = chosen_r
+                wd_chosen_rels.append(chosen_r)
+                wd_labels.append(f"{r['task_id']} | {r['head']} — [{tag}] → {r['tail']}")
+
+            picked_wd = st.multiselect(
+                "KG_WD_DBP Triple'ları (222)",
+                wd_labels,
+                default=wd_labels[:3],
+                max_selections=12,
+                key=f"studio_wd_picks_{wd_rel_src}",
+            )
+            for lbl in picked_wd:
+                idx_row = wd_labels.index(lbl)
+                r = df_wd_dbp.iloc[idx_row]
+                wd_def_parts = []
+                if r["wd_pid"] or r["wd_property_tr"]:
+                    wd_def_parts.append(f"{r['wd_pid']} {r['wd_property_tr']} ({r['wd_property_en']})".strip())
+                if r["dbpedia_property"]:
+                    wd_def_parts.append(f"DBpedia: {r['dbpedia_property']}")
+                if r["mapping_note"]:
+                    wd_def_parts.append(r["mapping_note"])
+                selected_triples.append(
+                    {
+                        "id": r["task_id"],
+                        "complexity": "KG_WD_DBP",
+                        "head": r["head"],
+                        "head_type": r["head_type"],
+                        "relation": wd_chosen_rels[idx_row],
+                        "tail": r["tail"],
+                        "tail_label": r["tail_label"],
+                        "tail_type": r["tail_type"],
+                        "tail_features": r["tail_features"],
+                        "wikidata_definition": " | ".join(wd_def_parts),
+                    }
+                )
+        elif source_mode == "WD/DBP Türler":
+            et_type_src = st.radio(
+                "Varlık Türü Kaynağı (KG_Entity_Tür)",
+                ["Wikidata Türleri", "DBpedia Türleri", "Orijinal KG"],
+                horizontal=True,
+                key="studio_et_type_src",
+            )
+            et_labels = []
+            et_pairs = []
+            for _, r in df_ent_tur.iterrows():
+                if et_type_src == "Wikidata Türleri":
+                    ht = r["wd_head_type_tr"] or r["head_type"]
+                    tt = r["wd_tail_type_tr"] or r["tail_type"]
+                elif et_type_src == "DBpedia Türleri":
+                    ht = r["dbpedia_head_type_tr"] or r["dbpedia_head_type_class"] or r["head_type"]
+                    tt = r["dbpedia_tail_type_tr"] or r["dbpedia_tail_type_class"] or r["tail_type"]
+                else:
+                    ht = r["head_type"]
+                    tt = r["tail_type"]
+                et_pairs.append((ht, tt))
+                et_labels.append(f"{r['task_id']} | {r['head']} ({ht or '-'}) — {r['relation']} → {r['tail']} ({tt or '-'})")
+
+            picked_et = st.multiselect(
+                "KG_Entity_Tür Triple'ları (222)",
+                et_labels,
+                default=et_labels[:3],
+                max_selections=12,
+                key=f"studio_et_picks_{et_type_src}",
+            )
+            for lbl in picked_et:
+                idx_row = et_labels.index(lbl)
+                r = df_ent_tur.iloc[idx_row]
+                ht, tt = et_pairs[idx_row]
+                wdef_parts = []
+                if r["wd_pid"] or r["wd_property_tr"]:
+                    wdef_parts.append(f"{r['wd_pid']} {r['wd_property_tr']}".strip())
+                if r["f4_metin"]:
+                    wdef_parts.append(f"F4: {r['f4_metin']}")
+                selected_triples.append(
+                    {
+                        "id": r["task_id"],
+                        "complexity": "KG_Entity_Tür",
+                        "head": r["head"],
+                        "head_type": ht,
+                        "relation": r["relation"],
+                        "tail": r["tail"],
+                        "tail_label": r["tail_label"],
+                        "tail_type": tt,
+                        "tail_features": r["tail_features"],
+                        "wikidata_definition": " | ".join(wdef_parts),
+                    }
+                )
         elif source_mode == "Kesin KG":
             kg_labels = [
                 f"{r['task_id']} | {r['head']} — {r['relation']} → {r['tail']}"
