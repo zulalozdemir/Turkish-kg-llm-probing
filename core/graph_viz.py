@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import json
+
+from core.offline_assets import vis_network_js
 from typing import Dict, List
 
 import pandas as pd
@@ -187,8 +189,7 @@ def build_kg_graph_html(
 <html lang="tr">
 <head>
 <meta charset="utf-8" />
-<script src="https://unpkg.com/vis-network@9.1.9/standalone/umd/vis-network.min.js"
-        onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/vis-network@9.1.9/standalone/umd/vis-network.min.js';"></script>
+<script>{vis_network_js()}</script>
 <style>
   * {{ box-sizing: border-box; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }}
   body {{ margin: 0; background: #FDFBF7; overflow: hidden; }}

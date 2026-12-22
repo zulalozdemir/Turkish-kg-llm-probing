@@ -15,7 +15,7 @@ st.set_page_config(
 
 CUSTOM_CSS = """
 <style>
-  @import url('https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,600&family=Inter:wght@400;500;600;700&display=swap');
+  /*FONTS*/
 
   html, body, [class*="css"] {
       font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
@@ -81,9 +81,13 @@ CUSTOM_CSS = """
   }
 </style>
 """
-st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
+from core.offline_assets import font_face_css
+
+st.markdown(CUSTOM_CSS.replace("/*FONTS*/", font_face_css()), unsafe_allow_html=True)
 
 from views.dataset_hub import render_dataset_hub
+from views.experiment_replay import render_experiment_replay
+from views.experiment_results import render_experiment_results
 from views.live_studio import render_live_studio
 from views.results_compact import render_results_compact
 
@@ -103,6 +107,8 @@ with st.sidebar:
     page = st.radio(
         "Demo Modülleri",
         [
+            "Replay: Tür İpucu Etkisi",
+            "Deney Sonuçları",
             "Canlı Probing Stüdyosu",
             "Dataset Havuzu & Bilgi Grafiği",
             "Kayıtlı Sonuçlar",
@@ -125,7 +131,11 @@ with st.sidebar:
     )
     st.session_state["or_api_key"] = api_key
 
-if page == "Canlı Probing Stüdyosu":
+if page == "Replay: Tür İpucu Etkisi":
+    render_experiment_replay()
+elif page == "Deney Sonuçları":
+    render_experiment_results()
+elif page == "Canlı Probing Stüdyosu":
     render_live_studio(api_key=api_key)
 elif page == "Dataset Havuzu & Bilgi Grafiği":
     render_dataset_hub()

@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from core.evaluation import evaluate_prediction, hedef_varyantlari, normalize_text, temiz
+from core.matcher_v3 import cevaplari_ayir, topk_degerlendir
 from core.openrouter_client import call_openrouter
 from core.templates import (
     SYSTEM_PROMPT,
@@ -219,28 +220,17 @@ def generate_llm_advisor_prompt(
 
 def parse_top_k_candidates(raw_text: str, k: int = 5) -> List[str]:
     """Parse numbered or newline-separated candidate answers into a clean list."""
-    lines = [ln.strip() for ln in str(raw_text or "").splitlines() if ln.strip()]
-    if len(lines) == 1 and "," in lines[0]:
-        lines = [p.strip() for p in lines[0].split(",") if p.strip()]
-    cleaned = []
-    for ln in lines:
-        ln = re.sub(r"^\s*[\d]+[\.\)\-:]\s*", "", ln)
-        ln = re.sub(r"^\s*[-•*]\s*", "", ln).strip()
-        if ln:
-            cleaned.append(ln)
-    return cleaned[:k]
+    # Araştırma hattıyla aynı ayrıştırıcı (core/matcher_v3.py)
+    return cevaplari_ayir(raw_text, k)
 
 
 def evaluate_top_k(candidates: List[str], valid_targets: List[str]) -> Tuple[bool, bool, int]:
     """Return (top1_exact, topk_hit, hit_rank_1based_or_0)."""
     if not candidates:
         return False, False, 0
-    top1_ex, _ = evaluate_prediction(candidates[0], valid_targets)
-    for idx, cand in enumerate(candidates, start=1):
-        ex, co = evaluate_prediction(cand, valid_targets)
-        if ex or co:
-            return top1_ex, True, idx
-    return top1_ex, False, 0
+    # Araştırma hattıyla aynı alias-aware değerlendirme (matcher v3); "contains" artık doğru sayılmaz.
+    top1, top5, sira, _etiket, _contains = topk_degerlendir(candidates, valid_targets)
+    return bool(top1), bool(top5), sira
 
 
 def build_reverse_prompt(triple: Dict[str, Any]) -> str:

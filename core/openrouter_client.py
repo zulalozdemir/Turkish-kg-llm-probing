@@ -20,17 +20,28 @@ from core.templates import SYSTEM_PROMPT
 
 API_URL = "https://openrouter.ai/api/v1/chat/completions"
 
+# Deneyde kullanılan altı model (Gemma ailesi, Qwen ailesi, DeepSeek ailesi); ardından eski kayıtlı modeller.
 PRESET_MODELS = [
+    "deepseek/deepseek-v4-pro-0813",
+    "deepseek/deepseek-v4.1-flash",
+    "qwen/qwen3.5-27b",
+    "qwen/qwen3.5-9b",
     "google/gemma-3-27b-it",
+    "google/gemma-3-12b-it",
     "google/gemma-3-27b-it:free",
     "deepseek/deepseek-chat-v3-0324",
-    "deepseek/deepseek-chat-v3-0324:free",
     "nvidia/nemotron-3-ultra-550b-a55b",
-    "nvidia/nemotron-3.5-super-vl",
-    "nvidia/nemotron-3.5-lightning:free",
     "qwen/qwen-2.5-72b-instruct",
-    "meta-llama/llama-3.3-70b-instruct:free",
 ]
+
+# Düşünme (reasoning) bu model önekleri için kapatılır: {"reasoning": {"enabled": False}}.
+# DeepSeek V4 ve Qwen 3.5 düşünme token'larıyla max_tokens'ı doldurup cevabı boş bırakabiliyordu.
+# Gemma ve diğerlerine reasoning parametresi hiç gönderilmez (deneyle aynı).
+REASONING_OFF_PREFIXES = ("deepseek/deepseek-v4", "qwen/qwen3")
+
+
+def reasoning_kapatilmali(model_name: str) -> bool:
+    return model_name.strip().lower().startswith(REASONING_OFF_PREFIXES)
 
 CEVIRI_PROMPT = (
     "Aşağıdaki kısa cevabı Türkçeye çevir. Özel isimleri Türkçe Vikipedi'de kullanılan "
@@ -50,6 +61,7 @@ def call_openrouter(
     provider_order: Optional[List[str]] = None,
     disable_thinking: bool = True,
     keep_all_lines: bool = False,
+    max_tokens: int = 1024,
 ) -> Tuple[str, str, float]:
     """Send a chat completion request to OpenRouter.
 
@@ -73,10 +85,10 @@ def call_openrouter(
             {"role": "user", "content": user_prompt},
         ],
         "temperature": 0.0,
-        "max_tokens": 512,
+        "max_tokens": max_tokens,
     }
-    if disable_thinking:
-        payload["reasoning"] = {"exclude": True}
+    if disable_thinking and reasoning_kapatilmali(model_name):
+        payload["reasoning"] = {"enabled": False}
     if provider_order:
         payload["provider"] = {"order": provider_order, "allow_fallbacks": True}
 
