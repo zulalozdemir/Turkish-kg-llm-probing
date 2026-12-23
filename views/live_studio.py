@@ -33,14 +33,14 @@ from core.templates import TEMPLATES_V1, TEMPLATES_V2
 
 
 def _build_strategy_tag(
-    prompt_mode: str,
-    human_style: str,
-    wikidata_on: bool,
-    use_def: bool,
-    type_hint: str,
-    use_ctx: bool,
-    remove_rel: bool,
-    top_k: int,
+        prompt_mode: str,
+        human_style: str,
+        wikidata_on: bool,
+        use_def: bool,
+        type_hint: str,
+        use_ctx: bool,
+        remove_rel: bool,
+        top_k: int,
 ) -> str:
     parts = [prompt_mode if prompt_mode == "LLM Advisor" else human_style]
     if wikidata_on:
@@ -303,24 +303,15 @@ def render_live_studio(api_key: str) -> None:
                 ch = st.text_input("Head", value="Orhan Pamuk", key="c_h")
                 cht = st.text_input("Head Type", value="yazar", key="c_ht")
             with ec2:
-                rel_opts = sorted(set(list(TEMPLATES_V2.keys()) + list(TEMPLATES_V1.keys())))
-                cr = st.selectbox(
+                cr = st.text_input(
                     "Relation",
-                    rel_opts,
-                    index=rel_opts.index("eser yayımlamak") if "eser yayımlamak" in rel_opts else 0,
-                    key="c_r",
-                    help="Pick a relation that has a ready-made Turkish question template.",
-                )
-                cr_free = st.text_input(
-                    "Or type your own relation",
-                    value="",
+                    value="eser yayımlamak",
                     placeholder="e.g. doğum yeri",
                     key="c_r_free",
-                    help="Optional. If filled, it replaces the choice above. Relations without a template get a generic question: "
+                    help="Type any relation. If it matches a relation with a ready-made Turkish question template "
+                         "(e.g. 'eser yayımlamak'), that template is used; otherwise a generic question is built: "
                          "\"X ögesinin '<relation>' ilişkisindeki hedef nedir?\"",
-                )
-                if cr_free.strip():
-                    cr = cr_free.strip()
+                ).strip() or "ilişki"
                 ct = st.text_input("Tail (expected)", value="Kar", key="c_t")
             with ec3:
                 ctl = st.text_input("Tail Label", value="Kar", key="c_tl")
