@@ -315,7 +315,7 @@ def render_live_studio(api_key: str) -> None:
                 ct = st.text_input("Tail (expected)", value="Kar", key="c_t")
             with ec3:
                 ctl = st.text_input("Tail Label", value="Kar", key="c_tl")
-                ctt = st.text_input("Tail Type", value="roman", key="c_tt")
+                ctt = st.text_input("Tail Type", value="roman", key="c_tt", help="For your notes only. Never sent to the model.")
             with ec4:
                 ctf = st.text_input(
                     "Context (tail_features)",
@@ -363,7 +363,7 @@ def render_live_studio(api_key: str) -> None:
             if prompt_mode == "Human Prompt":
                 human_style = st.segmented_control(
                     "Template style",
-                    ["Direct QA", "Cloze ([MASK])", "Type-Aware QA"],
+                    ["Direct QA", "Cloze ([MASK])", "Triple completion"],
                     default="Direct QA",
                     key="studio_hstyle",
                 ) or "Direct QA"
@@ -380,14 +380,13 @@ def render_live_studio(api_key: str) -> None:
                 with wc2:
                     type_hint = st.selectbox(
                         "Type hint",
-                        ["Parantez İpucu (Özne/Tür)", "Açık Cevap Türü", "Yok"],
+                        ["Yok", "Head Türü"],
                         format_func=lambda v: {
-                            "Parantez İpucu (Özne/Tür)": "Exploratory: subject + expected type in parentheses",
-                            "Açık Cevap Türü": "Exploratory: explicit answer-type sentence",
+                            "Head Türü": "Head type in parentheses",
                             "Yok": "None",
                         }[v],
-                        help="These hints are built from the triple's types and can be applied to ANY triple. "
-                             "They are not the experiment's styles (the experiment compared relation wordings on 34 rows; see Results Dashboard).",
+                        help="Adds the SUBJECT's type next to its name, e.g. \"Orhan Pamuk (yazar) ...\", exactly as in the experiment. "
+                             "The answer's (tail) type is never sent to the model, because it would reveal the answer's category.",
                         key="studio_wd_type",
                     )
             else:
@@ -433,7 +432,7 @@ def render_live_studio(api_key: str) -> None:
             f"""
             <div class="live-preview">
                 <span class="lp-tag">LIVE PROMPT · {preview_t['head']}</span>
-                <span class="lp-text">{preview_text}</span>
+                <span class="lp-text">{preview_text.replace(chr(10), "<br>")}</span>
             </div>
             """,
             unsafe_allow_html=True,

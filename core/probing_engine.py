@@ -87,13 +87,13 @@ def get_relation_definition(triple: Dict[str, Any]) -> str:
 
 
 def compose_prompt(
-    triple: Dict[str, Any],
-    base_style: str = "Direct QA",
-    use_wikidata_def: bool = False,
-    type_hint_mode: str = "Yok",
-    use_context: bool = False,
-    remove_relation: bool = False,
-    top_k: int = 1,
+        triple: Dict[str, Any],
+        base_style: str = "Direct QA",
+        use_wikidata_def: bool = False,
+        type_hint_mode: str = "Yok",
+        use_context: bool = False,
+        remove_relation: bool = False,
+        top_k: int = 1,
 ) -> Dict[str, Any]:
     """Build a dynamic prompt according to all interactive demo toggles."""
     head = temiz(triple.get("head", ""))
@@ -112,6 +112,8 @@ def compose_prompt(
         base_q = f"'{head}' ile doğrudan ilişkili temel bilgi nedir?"
         if base_style == "Cloze ([MASK])":
             base_q = f"{head} hakkında temel ilişki hedefi [MASK]'dir. [MASK] yerine tek ifade yazınız."
+        elif base_style == "Triple completion":
+            base_q = f"Aşağıdaki bilgi grafiği üçlüsünde eksik nesneyi tamamla.\nÖzne: {head}\nİlişki: ?\nNesne: ?"
     else:
         tpl = TEMPLATES_V2.get(rel) or TEMPLATES_V1.get(rel)
         if base_style == "Cloze ([MASK])":
@@ -120,27 +122,17 @@ def compose_prompt(
             else:
                 s = f"{head} ögesinin '{rel}' ilişkisindeki hedef [MASK]'dir."
             base_q = f"{s} Cümledeki [MASK] yerine gelmesi gereken tek ifadeyi yazınız."
-        elif base_style == "Type-Aware QA":
-            qa = tpl["qa"].format(baş=head) if tpl else f"{head} ögesinin '{rel}' ilişkisindeki hedef nedir?"
-            base_q = generate_type_aware_v2(qa, tail_type)
+        elif base_style == "Triple completion":
+            base_q = f"Aşağıdaki bilgi grafiği üçlüsünde eksik nesneyi tamamla.\nÖzne: {head}\nİlişki: {rel}\nNesne: ?"
         else:  # Direct QA
             base_q = tpl["qa"].format(baş=head) if tpl else f"{head} ögesinin '{rel}' ilişkisindeki hedef nedir?"
 
     extras: List[str] = []
 
-    if type_hint_mode == "Parantez İpucu (Özne/Tür)" and (tail_type or head_type):
-        parts = []
-        if head_type:
-            parts.append(f"Özne: {head_type}")
-        if tail_type:
-            parts.append(f"Beklenen tür: {cevap_turu(tail_type)}")
-        extras.append(f"({', '.join(parts)})")
-    elif type_hint_mode == "Açık Cevap Türü" and tail_type:
-        tur = cevap_turu(tail_type)
-        if any(k in tur for k in ("sayı", "nüfus")):
-            extras.append("Cevap yalnızca bir sayı olmalıdır.")
-        else:
-            extras.append(f"Cevap türü: {tur} adı.")
+    # Only the HEAD type may be shown to the model (as in the experiment: "X (type)").
+    # The tail (answer) type is never added: it would leak the answer's category.
+    if type_hint_mode != "Yok" and head_type and not remove_relation and head:
+        base_q = base_q.replace(head, f"{head} ({head_type})", 1)
 
     if use_wikidata_def and not remove_relation:
         wdef = get_relation_definition(triple)
@@ -163,26 +155,23 @@ def compose_prompt(
 
 
 def generate_llm_advisor_prompt(
-    triple: Dict[str, Any],
-    api_key: str,
-    model_name: str,
-    use_wikidata_def: bool = True,
-    use_type_hint: bool = True,
-    use_context: bool = True,
-    disable_thinking: bool = True,
+        triple: Dict[str, Any],
+        api_key: str,
+        model_name: str,
+        use_wikidata_def: bool = True,
+        use_type_hint: bool = True,
+        use_context: bool = True,
+        disable_thinking: bool = True,
 ) -> Tuple[str, float]:
     """Ask LLM Advisor to synthesize the best probing question itself."""
     head = temiz(triple.get("head", ""))
-    head_type = temiz(triple.get("head_type", "")) or "belirtilmedi"
+    head_type = (temiz(triple.get("head_type", "")) if use_type_hint else "") or "belirtilmedi"
     rel = temiz(triple.get("relation", ""))
-    tail_type = temiz(triple.get("tail_type", ""))
     tail = temiz(triple.get("tail", ""))
     tail_label = temiz(triple.get("tail_label", ""))
     tail_features = temiz(triple.get("tail_features", triple.get("tail_feature", "")))
 
     extra_lines = []
-    if use_type_hint and tail_type:
-        extra_lines.append(f"Beklenen Cevap Türü: {tail_type}")
     if use_wikidata_def:
         wdef = get_relation_definition(triple)
         if wdef:
@@ -201,7 +190,7 @@ def generate_llm_advisor_prompt(
 
     if not api_key.strip():
         # Offline deterministic fallback showing advisor-crafted style
-        t_hint = f" ({cevap_turu(tail_type)} adı olarak)" if (use_type_hint and tail_type) else ""
+        t_hint = ""
         h_hint = f" ({head_type})" if head_type != "belirtilmedi" else ""
         return f"[LLM Advisor] {head}{h_hint} için '{rel}' ilişkisine karşılık gelen hedef{t_hint} nedir?", 0.0
 
@@ -250,12 +239,12 @@ def build_verify_prompt(triple: Dict[str, Any]) -> str:
 
 
 def simulate_cached_answer(
-    triple: Dict[str, Any],
-    use_llm_advisor: bool,
-    use_wikidata_def: bool,
-    type_hint_mode: str,
-    remove_relation: bool,
-    top_k: int,
+        triple: Dict[str, Any],
+        use_llm_advisor: bool,
+        use_wikidata_def: bool,
+        type_hint_mode: str,
+        remove_relation: bool,
+        top_k: int,
 ) -> Tuple[str, List[str]]:
     """Return realistic simulated answer from demo_cache (or fallback) when running without API key."""
     cache = triple.get("demo_cache") or {}
