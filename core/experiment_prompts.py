@@ -21,9 +21,9 @@ from core.matcher_v3 import SYSTEM_PROMPT_TOPK, TOPK_TALIMAT, cevaplari_ayir, to
 
 CATALOG_PATH = Path(__file__).resolve().parent.parent / "data" / "replay" / "prompt_catalog.json"
 
-YONTEMLER = {"m1": "M1 · Cloze ([MASK])", "m2": "M2 · Doğrudan soru", "m4": "M4 · Üçlü tamamlama"}
-HEAD_TUR_KAYNAKLARI = {"yok": "Yok (baseline)", "wikidata": "Wikidata head türü", "dbpedia": "DBpedia head türü"}
-STILLER = {"f0_yok": "Baseline (ek yok)", "f2_parantez": "Parantez", "f4_cevap_turu": "Cevap türü"}
+YONTEMLER = {"m1": "M1 · Cloze ([MASK])", "m2": "M2 · Direct question", "m4": "M4 · Triple completion"}
+HEAD_TUR_KAYNAKLARI = {"yok": "None (baseline)", "wikidata": "Wikidata head type", "dbpedia": "DBpedia head type"}
+STILLER = {"f0_yok": "Baseline (no extra)", "f2_parantez": "Parenthesis", "f4_cevap_turu": "Answer type"}
 
 
 @lru_cache(maxsize=1)

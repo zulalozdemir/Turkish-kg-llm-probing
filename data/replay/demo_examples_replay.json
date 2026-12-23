@@ -1,29 +1,29 @@
 {
- "aciklama": "Seçilmiş (cherry-picked) örnekler: amaç etkiyi ve sınırı göstermek; ortalama etki için Deney Sonuçları sayfasına bakılmalı.",
+ "aciklama": "Hand-picked (cherry-picked) examples: the goal is to show the effect and its limit; for the average effect see the Results Dashboard page.",
  "ornekler": [
   {
    "task_id": "TASK_029",
    "yontem": "m1",
-   "rol": "Tür ipucu işe yarıyor (en çarpıcı)",
-   "not": "Gemma 3 27B baseline'da 'Marvel Comics' diyor; '(video oyunu)' eklenince 'Mojang Studios' doğru çıkıyor. Qwen 27B'de değişmiyor."
+   "rol": "Type hint helps (most striking)",
+   "not": "Gemma 3 27B answers 'Marvel Comics' at baseline; after adding '(video oyunu)' (video game) it correctly answers 'Mojang Studios'. No change for Qwen 27B."
   },
   {
    "task_id": "TASK_153",
    "yontem": "m1",
-   "rol": "Tür ipucu işe yarıyor (çoklu model)",
-   "not": "NGC 690 (galaksi), takımyıldızı Cetus: baseline'da 6 modelin hiçbirinde ilk 5'te yok; Wikidata türüyle 3 modelde doğru (DeepSeek Pro, Qwen 27B dahil). Gemma 27B yine bilemiyor."
+   "rol": "Type hint helps (several models)",
+   "not": "NGC 690 (galaxy), constellation Cetus: at baseline none of the 6 models has it in the top 5; with the Wikidata type 3 models get it right (including DeepSeek Pro and Qwen 27B). Gemma 27B still does not know it."
   },
   {
    "task_id": "TASK_004",
    "yontem": "m1",
-   "rol": "Sınır: kişi sorusunda tür işe yaramıyor",
-   "not": "'(insan)' eklemek bilgi vermiyor; DeepSeek Pro 2. sırada doğruyu veriyor, hem baseline'da hem türlüde aynı."
+   "rol": "Limit: a type does not help on a person question",
+   "not": "Adding '(insan)' (human) adds no information; DeepSeek Pro returns the right answer at rank 2 both at baseline and with the type."
   },
   {
    "task_id": "TASK_167",
    "yontem": "m1",
-   "rol": "Sınır: tür yardımcı olmuyor (isteğe bağlı)",
-   "not": "Her iki koşulda da aynı sonuç."
+   "rol": "Limit: the type does not help (optional)",
+   "not": "Same result in both conditions."
   }
  ]
 }

@@ -61,7 +61,7 @@ def _build_strategy_tag(
 
 
 def render_live_studio(api_key: str) -> None:
-    st.markdown("## Canlı Probing Stüdyosu")
+    st.markdown("## Live Probing Studio")
 
     demo_examples = load_demo_examples()
     df_sheet3 = load_main_kg_sheet3()
@@ -77,39 +77,39 @@ def render_live_studio(api_key: str) -> None:
 
         with r1_c1:
             source_mode = st.segmented_control(
-                "Kaynak",
+                "Source",
                 [
-                    "Sunum Örnekleri",
-                    "Ana Veri (Sheet3)",
-                    "WD/DBP İlişkiler",
-                    "WD/DBP Türler",
-                    "Kesin KG",
-                    "Özel Triple",
+                    "Demo Examples",
+                    "Main Data (Sheet3)",
+                    "WD/DBP Relations",
+                    "WD/DBP Types",
+                    "Verified KG",
+                    "Custom Triple",
                 ],
-                default="Sunum Örnekleri",
+                default="Demo Examples",
                 key="studio_src",
-            ) or "Sunum Örnekleri"
+            ) or "Demo Examples"
 
         with r1_c2:
             complexity = st.segmented_control(
-                "Complexity Bar",
-                ["Low", "Medium", "High", "Tümü"],
-                default="Tümü",
-                disabled=(source_mode != "Sunum Örnekleri"),
+                "Complexity",
+                ["Low", "Medium", "High", "All"],
+                default="All",
+                disabled=(source_mode != "Demo Examples"),
                 key="studio_complexity",
-            ) or "Tümü"
+            ) or "All"
 
         with r1_c3:
             selected_models = st.multiselect(
-                "Model(ler)",
+                "Model(s)",
                 PRESET_MODELS,
                 default=[PRESET_MODELS[0]],
                 key="studio_models",
             )
             custom_model = st.text_input(
-                "Özel Model ID",
+                "Custom model ID",
                 value="",
-                placeholder="opsiyonel: ör. qwen/qwen3-32b",
+                placeholder="optional, e.g. qwen/qwen3-32b",
                 label_visibility="collapsed",
                 key="studio_custom_model",
             )
@@ -118,10 +118,10 @@ def render_live_studio(api_key: str) -> None:
 
         # Triple selector row
         selected_triples: List[Dict[str, Any]] = []
-        if source_mode == "Sunum Örnekleri":
+        if source_mode == "Demo Examples":
             pool = (
                 demo_examples
-                if complexity == "Tümü"
+                if complexity == "All"
                 else [ex for ex in demo_examples if ex["complexity"] == complexity]
             )
             labels = [
@@ -129,20 +129,20 @@ def render_live_studio(api_key: str) -> None:
                 for ex in pool
             ]
             picked_labels = st.multiselect(
-                "Örnek Triple'lar (data/demo_examples.json)",
+                "Example triples (data/demo_examples.json)",
                 labels,
                 default=labels[: min(5, len(labels))],
                 key=f"studio_picks_{complexity}",
             )
             for lbl in picked_labels:
                 selected_triples.append(pool[labels.index(lbl)])
-        elif source_mode == "Ana Veri (Sheet3)":
+        elif source_mode == "Main Data (Sheet3)":
             s3_labels = [
                 f"{r['task_id']} | {r['head']} — {r['relation']} → {r['tail']}"
                 for _, r in df_sheet3.iterrows()
             ]
             picked_s3 = st.multiselect(
-                "Ana Veri · Sheet3 Triple'ları (222)",
+                "Main data · Sheet3 triples (222)",
                 s3_labels,
                 default=s3_labels[:3],
                 max_selections=12,
@@ -164,10 +164,10 @@ def render_live_studio(api_key: str) -> None:
                         "wikidata_definition": "",
                     }
                 )
-        elif source_mode == "WD/DBP İlişkiler":
+        elif source_mode == "WD/DBP Relations":
             wd_rel_src = st.radio(
-                "İlişki Kaynağı (KG_WD_DBP)",
-                ["Wikidata (wd_property_tr)", "DBpedia (dbpedia_property)", "Orijinal KG"],
+                "Relation source (KG_WD_DBP)",
+                ["Wikidata (wd_property_tr)", "DBpedia (dbpedia_property)", "Original KG"],
                 horizontal=True,
                 key="studio_wd_rel_src",
             )
@@ -187,7 +187,7 @@ def render_live_studio(api_key: str) -> None:
                 wd_labels.append(f"{r['task_id']} | {r['head']} — [{tag}] → {r['tail']}")
 
             picked_wd = st.multiselect(
-                "KG_WD_DBP Triple'ları (222)",
+                "KG_WD_DBP triples (222)",
                 wd_labels,
                 default=wd_labels[:3],
                 max_selections=12,
@@ -217,20 +217,20 @@ def render_live_studio(api_key: str) -> None:
                         "wikidata_definition": " | ".join(wd_def_parts),
                     }
                 )
-        elif source_mode == "WD/DBP Türler":
+        elif source_mode == "WD/DBP Types":
             et_type_src = st.radio(
-                "Varlık Türü Kaynağı (KG_Entity_Tür)",
-                ["Wikidata Türleri", "DBpedia Türleri", "Orijinal KG"],
+                "Entity type source (KG_Entity_Type)",
+                ["Wikidata types", "DBpedia types", "Original KG"],
                 horizontal=True,
                 key="studio_et_type_src",
             )
             et_labels = []
             et_pairs = []
             for _, r in df_ent_tur.iterrows():
-                if et_type_src == "Wikidata Türleri":
+                if et_type_src == "Wikidata types":
                     ht = r["wd_head_type_tr"] or r["head_type"]
                     tt = r["wd_tail_type_tr"] or r["tail_type"]
-                elif et_type_src == "DBpedia Türleri":
+                elif et_type_src == "DBpedia types":
                     ht = r["dbpedia_head_type_tr"] or r["dbpedia_head_type_class"] or r["head_type"]
                     tt = r["dbpedia_tail_type_tr"] or r["dbpedia_tail_type_class"] or r["tail_type"]
                 else:
@@ -240,7 +240,7 @@ def render_live_studio(api_key: str) -> None:
                 et_labels.append(f"{r['task_id']} | {r['head']} ({ht or '-'}) — {r['relation']} → {r['tail']} ({tt or '-'})")
 
             picked_et = st.multiselect(
-                "KG_Entity_Tür Triple'ları (222)",
+                "KG_Entity_Type triples (222)",
                 et_labels,
                 default=et_labels[:3],
                 max_selections=12,
@@ -269,13 +269,13 @@ def render_live_studio(api_key: str) -> None:
                         "wikidata_definition": " | ".join(wdef_parts),
                     }
                 )
-        elif source_mode == "Kesin KG":
+        elif source_mode == "Verified KG":
             kg_labels = [
                 f"{r['task_id']} | {r['head']} — {r['relation']} → {r['tail']}"
                 for _, r in df_kesin.iterrows()
             ]
             picked_kg = st.multiselect(
-                "Kesin KG Triple'ları",
+                "Verified KG triples",
                 kg_labels,
                 default=kg_labels[:3],
                 max_selections=12,
@@ -304,14 +304,44 @@ def render_live_studio(api_key: str) -> None:
                 cht = st.text_input("Head Type", value="yazar", key="c_ht")
             with ec2:
                 rel_opts = sorted(set(list(TEMPLATES_V2.keys()) + list(TEMPLATES_V1.keys())))
-                cr = st.selectbox("Relation", rel_opts, index=rel_opts.index("eser yayımlamak") if "eser yayımlamak" in rel_opts else 0, key="c_r")
-                ct = st.text_input("Tail (Beklenen)", value="Kar", key="c_t")
+                cr = st.selectbox(
+                    "Relation",
+                    rel_opts,
+                    index=rel_opts.index("eser yayımlamak") if "eser yayımlamak" in rel_opts else 0,
+                    key="c_r",
+                    help="Pick a relation that has a ready-made Turkish question template.",
+                )
+                cr_free = st.text_input(
+                    "Or type your own relation",
+                    value="",
+                    placeholder="e.g. doğum yeri",
+                    key="c_r_free",
+                    help="Optional. If filled, it replaces the choice above. Relations without a template get a generic question: "
+                         "\"X ögesinin '<relation>' ilişkisindeki hedef nedir?\"",
+                )
+                if cr_free.strip():
+                    cr = cr_free.strip()
+                ct = st.text_input("Tail (expected)", value="Kar", key="c_t")
             with ec3:
                 ctl = st.text_input("Tail Label", value="Kar", key="c_tl")
                 ctt = st.text_input("Tail Type", value="roman", key="c_tt")
             with ec4:
-                ctf = st.text_input("Bağlam (tail_features)", value="", key="c_tf")
-                cwd = st.text_input("Wikidata Tanımı", value="", key="c_wd")
+                ctf = st.text_input(
+                    "Context (tail_features)",
+                    value="",
+                    placeholder="e.g. 2010 census, within city limits",
+                    key="c_tf",
+                    help="Optional. Extra detail that makes the question unambiguous. Added to the prompt as "
+                         "\"(Bağlam: ...)\". Skipped if it contains the expected answer. Used only if Wikidata Advisor is on and '+ Context' is ticked.",
+                )
+                cwd = st.text_input(
+                    "Wikidata definition",
+                    value="",
+                    placeholder="e.g. place where a person was born",
+                    key="c_wd",
+                    help="Optional. A short description of the relation. Used only if Wikidata Advisor is on and '+ Definition' is ticked. "
+                         "If empty, the built-in definition of the relation is used (when one exists).",
+                )
             selected_triples = [
                 {
                     "id": "CUSTOM_1",
@@ -334,14 +364,14 @@ def render_live_studio(api_key: str) -> None:
 
         with t1:
             prompt_mode = st.segmented_control(
-                "Prompt Üretici",
+                "Prompt generator",
                 ["Human Prompt", "LLM Advisor"],
                 default="Human Prompt",
                 key="studio_pmode",
             ) or "Human Prompt"
             if prompt_mode == "Human Prompt":
                 human_style = st.segmented_control(
-                    "Şablon Biçimi",
+                    "Template style",
                     ["Direct QA", "Cloze ([MASK])", "Type-Aware QA"],
                     default="Direct QA",
                     key="studio_hstyle",
@@ -350,16 +380,23 @@ def render_live_studio(api_key: str) -> None:
                 human_style = "LLM Advisor"
 
         with t2:
-            wikidata_on = st.toggle("Wikidata Advisor (Wikidata'ya Danış)", value=False, key="studio_wd_on")
+            wikidata_on = st.toggle("Wikidata Advisor (consult Wikidata)", value=False, key="studio_wd_on")
             if wikidata_on:
                 wc1, wc2 = st.columns(2)
                 with wc1:
                     use_def = st.checkbox("+ Definition", value=True, key="studio_wd_def")
-                    use_ctx = st.checkbox("+ Bağlam", value=True, key="studio_wd_ctx")
+                    use_ctx = st.checkbox("+ Context", value=True, key="studio_wd_ctx")
                 with wc2:
                     type_hint = st.selectbox(
-                        "Tür İpucu",
+                        "Type hint",
                         ["Parantez İpucu (Özne/Tür)", "Açık Cevap Türü", "Yok"],
+                        format_func=lambda v: {
+                            "Parantez İpucu (Özne/Tür)": "Exploratory: subject + expected type in parentheses",
+                            "Açık Cevap Türü": "Exploratory: explicit answer-type sentence",
+                            "Yok": "None",
+                        }[v],
+                        help="These hints are built from the triple's types and can be applied to ANY triple. "
+                             "They are not the experiment's styles (the experiment compared relation wordings on 34 rows; see Results Dashboard).",
                         key="studio_wd_type",
                     )
             else:
@@ -368,12 +405,12 @@ def render_live_studio(api_key: str) -> None:
                 type_hint = "Yok"
 
         with t3:
-            remove_rel = st.toggle("İlişkiyi Çıkar (Ablasyon)", value=False, key="studio_norel")
-            top5_on = st.toggle("Top-5 Aday Modu", value=False, key="studio_top5")
+            remove_rel = st.toggle("Remove relation (ablation)", value=False, key="studio_norel")
+            top5_on = st.toggle("Top-5 candidate mode", value=False, key="studio_top5")
             top_k = 5 if top5_on else 1
 
         with t4:
-            disable_thinking = st.toggle("Thinking Kapalı", value=True, key="studio_nothink")
+            disable_thinking = st.toggle("Thinking off", value=True, key="studio_nothink")
             strategy_tag = _build_strategy_tag(
                 prompt_mode, human_style, wikidata_on, use_def, type_hint, use_ctx, remove_rel, top_k
             )
@@ -386,8 +423,8 @@ def render_live_studio(api_key: str) -> None:
         preview_t = selected_triples[0]
         if prompt_mode == "LLM Advisor":
             preview_text = (
-                f"[LLM Advisor → Çalıştırıldığında {selected_models[0] if selected_models else 'LLM'} "
-                f"'{preview_t['head']}' + '{preview_t['relation']}' için soruyu kendi üretecek]"
+                f"[LLM Advisor → When run, {selected_models[0] if selected_models else 'LLM'} "
+                f"'{preview_t['head']}' + '{preview_t['relation']}' → the model writes the question itself]"
             )
         else:
             comp_prev = compose_prompt(
@@ -404,7 +441,7 @@ def render_live_studio(api_key: str) -> None:
         st.markdown(
             f"""
             <div class="live-preview">
-                <span class="lp-tag">CANLI PROMPT · {preview_t['head']}</span>
+                <span class="lp-tag">LIVE PROMPT · {preview_t['head']}</span>
                 <span class="lp-text">{preview_text}</span>
             </div>
             """,
@@ -414,19 +451,19 @@ def render_live_studio(api_key: str) -> None:
     a1, a2, a3 = st.columns([1.4, 1.4, 0.8])
     with a1:
         btn_live = st.button(
-            "Canlı Çalıştır (OpenRouter)",
+            "Run live (OpenRouter)",
             type="primary",
             use_container_width=True,
             disabled=(not selected_triples or not selected_models),
         )
     with a2:
         btn_sim = st.button(
-            "Hızlı Demo (API'siz Simülasyon)",
+            "Quick demo (simulated, no API)",
             use_container_width=True,
             disabled=(not selected_triples or not selected_models),
         )
     with a3:
-        if st.button("Koşum Geçmişini Sıfırla", use_container_width=True):
+        if st.button("Reset run history", use_container_width=True):
             st.session_state["studio_runs"] = []
             st.session_state["studio_last_df"] = pd.DataFrame()
             st.session_state["studio_followups"] = {}
@@ -437,12 +474,12 @@ def render_live_studio(api_key: str) -> None:
     # ==========================================================================
     if btn_live or btn_sim:
         if btn_live and not api_key.strip():
-            st.error("OpenRouter API anahtarını sol menüden girin veya 'Hızlı Demo' butonunu kullanın.")
+            st.error("Enter your OpenRouter API key in the sidebar or use the 'Quick demo' button.")
         else:
             is_sim = bool(btn_sim)
             rows: List[Dict[str, Any]] = []
             total = len(selected_triples) * len(selected_models)
-            pbar = st.progress(0, text="Sorgulanıyor...")
+            pbar = st.progress(0, text="Querying...")
             step = 0
 
             for tr in selected_triples:
@@ -595,9 +632,9 @@ def render_live_studio(api_key: str) -> None:
     k1, k2, k3, k4, k5 = st.columns(5)
     k1.metric("Exact Match", f"%{cur_exact}", delta=delta_ex)
     k2.metric("Contains / Top-K", f"%{cur_topk if df_res['top_k'].max() > 1 else cur_contains}", delta=delta_co)
-    k3.metric("Doğru / Toplam", f"{int(df_res['exact_match'].sum())} / {len(df_res)}")
-    k4.metric("Hatalı / Eşleşmeyen", f"{cur_fails}", delta=f"-{cur_fails}" if cur_fails else "0", delta_color="inverse")
-    k5.metric("Ort. Süre", f"{avg_lat} sn")
+    k3.metric("Correct / Total", f"{int(df_res['exact_match'].sum())} / {len(df_res)}")
+    k4.metric("Wrong / Unmatched", f"{cur_fails}", delta=f"-{cur_fails}" if cur_fails else "0", delta_color="inverse")
+    k5.metric("Avg. latency", f"{avg_lat} s")
 
     # Auto-Generated Live Charts (2 columns)
     ch1, ch2 = st.columns([1.35, 1.0], gap="medium")
@@ -608,21 +645,21 @@ def render_live_studio(api_key: str) -> None:
             df_hm = df_hist.melt(
                 id_vars=["label"],
                 value_vars=["exact_pct", "contains_pct"],
-                var_name="Metrik",
-                value_name="Skor",
+                var_name="Metric",
+                value_name="Score",
             )
-            df_hm["Metrik"] = df_hm["Metrik"].map({"exact_pct": "Exact %", "contains_pct": "Contains / Top-K %"})
+            df_hm["Metric"] = df_hm["Metric"].map({"exact_pct": "Exact %", "contains_pct": "Contains / Top-K %"})
             c_hist = (
                 alt.Chart(df_hm)
                 .mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4)
                 .encode(
                     x=alt.X("label:N", sort=None, title="", axis=alt.Axis(labelAngle=-15)),
-                    y=alt.Y("Skor:Q", scale=alt.Scale(domain=[0, 100]), title="Doğruluk (%)"),
-                    color=alt.Color("Metrik:N", scale=alt.Scale(range=["#123C69", "#D9822B"]), legend=alt.Legend(orient="top", title="")),
-                    xOffset="Metrik:N",
-                    tooltip=["label", "Metrik", alt.Tooltip("Skor:Q", format=".1f")],
+                    y=alt.Y("Score:Q", scale=alt.Scale(domain=[0, 100]), title="Accuracy (%)"),
+                    color=alt.Color("Metric:N", scale=alt.Scale(range=["#123C69", "#D9822B"]), legend=alt.Legend(orient="top", title="")),
+                    xOffset="Metric:N",
+                    tooltip=["label", "Metric", alt.Tooltip("Score:Q", format=".1f")],
                 )
-                .properties(height=230, title="Koşum Karşılaştırması (Canlı Ticker)")
+                .properties(height=230, title="Run comparison (live ticker)")
             )
             st.altair_chart(c_hist, use_container_width=True)
         else:
@@ -630,7 +667,7 @@ def render_live_studio(api_key: str) -> None:
                 succ.groupby("model")
                 .agg(Exact=("exact_match", lambda x: round(x.mean() * 100, 1)), Contains=("contains_match", lambda x: round(x.mean() * 100, 1)))
                 .reset_index()
-                .melt(id_vars=["model"], var_name="Metrik", value_name="Skor")
+                .melt(id_vars=["model"], var_name="Metric", value_name="Score")
             )
             df_by_m["model"] = df_by_m["model"].apply(lambda s: s.split("/")[-1])
             c_mod = (
@@ -638,43 +675,43 @@ def render_live_studio(api_key: str) -> None:
                 .mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4)
                 .encode(
                     x=alt.X("model:N", title="", axis=alt.Axis(labelAngle=0)),
-                    y=alt.Y("Skor:Q", scale=alt.Scale(domain=[0, 100]), title="Doğruluk (%)"),
-                    color=alt.Color("Metrik:N", scale=alt.Scale(range=["#123C69", "#D9822B"]), legend=alt.Legend(orient="top", title="")),
-                    xOffset="Metrik:N",
-                    tooltip=["model", "Metrik", "Skor"],
+                    y=alt.Y("Score:Q", scale=alt.Scale(domain=[0, 100]), title="Accuracy (%)"),
+                    color=alt.Color("Metric:N", scale=alt.Scale(range=["#123C69", "#D9822B"]), legend=alt.Legend(orient="top", title="")),
+                    xOffset="Metric:N",
+                    tooltip=["model", "Metric", "Score"],
                 )
-                .properties(height=230, title="Model Bazlı Skor")
+                .properties(height=230, title="Score by model")
             )
             st.altair_chart(c_mod, use_container_width=True)
 
     with ch2:
         def _status_bucket(r):
             if r["status"] != "success":
-                return "API Hatası"
+                return "API error"
             if r["exact_match"] == 1:
-                return "Doğru (Exact)"
+                return "Correct (exact)"
             if r["contains_match"] == 1 or r["topk_hit"] == 1:
-                return "Kısmi / Top-K"
-            return "Hatalı"
+                return "Partial / Top-K"
+            return "Wrong"
 
         df_stat = df_res.apply(_status_bucket, axis=1).value_counts().reset_index()
-        df_stat.columns = ["Durum", "Adet"]
+        df_stat.columns = ["Status", "Count"]
         c_stat = (
             alt.Chart(df_stat)
             .mark_arc(innerRadius=50, outerRadius=90)
             .encode(
-                theta=alt.Theta("Adet:Q"),
+                theta=alt.Theta("Count:Q"),
                 color=alt.Color(
-                    "Durum:N",
+                    "Status:N",
                     scale=alt.Scale(
-                        domain=["Doğru (Exact)", "Kısmi / Top-K", "Hatalı", "API Hatası"],
+                        domain=["Correct (exact)", "Partial / Top-K", "Wrong", "API error"],
                         range=["#16A34A", "#D9822B", "#DC2626", "#64748B"],
                     ),
                     legend=alt.Legend(orient="right", title=""),
                 ),
-                tooltip=["Durum", "Adet"],
+                tooltip=["Status", "Count"],
             )
-            .properties(height=230, title="Yanıt Dağılımı")
+            .properties(height=230, title="Answer distribution")
         )
         st.altair_chart(c_stat, use_container_width=True)
 
@@ -686,9 +723,9 @@ def render_live_studio(api_key: str) -> None:
 
     ft_fail, ft_ok, ft_all = st.tabs(
         [
-            f"Hatalılar ({len(df_fails)})",
-            f"Doğrular ({len(df_ok)})",
-            f"Tüm Tablo ({len(df_res)})",
+            f"Wrong ({len(df_fails)})",
+            f"Correct ({len(df_ok)})",
+            f"All rows ({len(df_res)})",
         ]
     )
 
@@ -696,7 +733,7 @@ def render_live_studio(api_key: str) -> None:
 
     with ft_fail:
         if df_fails.empty:
-            st.success("Hatalı yanıt yok — %100 Exact Match!")
+            st.success("No wrong answers — 100% exact match!")
         else:
             for idx, r in df_fails.iterrows():
                 row_key = f"{r['task_id']}_{r['model']}_{idx}"
@@ -704,15 +741,15 @@ def render_live_studio(api_key: str) -> None:
                     fc1, fc2, fc3 = st.columns([2.1, 1.3, 1.3])
                     with fc1:
                         st.markdown(
-                            f"**{r['subject']}** · `{r['relation']}` → Beklenen: **`{r['target']}`** "
+                            f"**{r['subject']}** · `{r['relation']}` → Expected: **`{r['target']}`** "
                             f"*(Model: `{r['model'].split('/')[-1]}`)*"
                         )
                         st.caption(r["prompt_text"])
                     with fc2:
                         if r["contains_match"] == 1 or r["topk_hit"] == 1:
-                            st.warning(f"Cevap: **{r['prediction']}**")
+                            st.warning(f"Answer: **{r['prediction']}**")
                         else:
-                            st.error(f"Cevap: **{r['prediction']}**")
+                            st.error(f"Answer: **{r['prediction']}**")
                     with fc3:
                         b_rev, b_ver, b_adv = st.columns(3)
                         tr_dict = {
@@ -725,15 +762,15 @@ def render_live_studio(api_key: str) -> None:
                             "tail_features": r.get("tail_features", ""),
                             "wikidata_definition": r.get("wikidata_definition", ""),
                         }
-                        if b_rev.button("Ters Yön", key=f"rev_{row_key}", help="Tail + Relation → Head sor"):
+                        if b_rev.button("Reverse", key=f"rev_{row_key}", help="Ask Tail + Relation → Head"):
                             q_rev = build_reverse_prompt(tr_dict)
                             if r["is_sim"] or not api_key.strip():
                                 ans_r = r["subject"]
                             else:
                                 ans_r, _, _ = call_openrouter(api_key, r["model"], q_rev, disable_thinking=disable_thinking)
-                            followups[row_key] = f"Ters Yön → Soru: `{q_rev}` | Cevap: **`{ans_r}`**"
+                            followups[row_key] = f"Reverse → Question: `{q_rev}` | Answer: **`{ans_r}`**"
 
-                        if b_ver.button("Evet/Hayır", key=f"ver_{row_key}", help="Olgusal doğrulama sor"):
+                        if b_ver.button("Yes/No", key=f"ver_{row_key}", help="Ask a factual verification question"):
                             q_ver = build_verify_prompt(tr_dict)
                             if r["is_sim"] or not api_key.strip():
                                 ans_v = "Evet"
@@ -745,9 +782,9 @@ def render_live_studio(api_key: str) -> None:
                                     system_prompt=VERIFY_SYSTEM_PROMPT,
                                     disable_thinking=disable_thinking,
                                 )
-                            followups[row_key] = f"Doğrulama → Soru: `{q_ver}` | Cevap: **`{ans_v}`**"
+                            followups[row_key] = f"Verification → Question: `{q_ver}` | Answer: **`{ans_v}`**"
 
-                        if b_adv.button("LLM Adv.", key=f"adv_{row_key}", help="LLM Advisor ile yeniden sor"):
+                        if b_adv.button("LLM Adv.", key=f"adv_{row_key}", help="Ask again with LLM Advisor"):
                             q_adv, _ = generate_llm_advisor_prompt(
                                 tr_dict,
                                 api_key="" if (r["is_sim"] or not api_key.strip()) else api_key,
@@ -758,14 +795,14 @@ def render_live_studio(api_key: str) -> None:
                                 ans_a = r["target_label"] or r["target"]
                             else:
                                 ans_a, _, _ = call_openrouter(api_key, r["model"], q_adv, disable_thinking=disable_thinking)
-                            followups[row_key] = f"LLM Advisor → Soru: `{q_adv}` | Cevap: **`{ans_a}`**"
+                            followups[row_key] = f"LLM Advisor → Question: `{q_adv}` | Answer: **`{ans_a}`**"
 
                     if row_key in followups:
                         st.info(followups[row_key])
 
     with ft_ok:
         if df_ok.empty:
-            st.caption("Doğru eşleşen yanıt yok.")
+            st.caption("No correct answers.")
         else:
             st.dataframe(
                 df_ok[["task_id", "subject", "relation", "target", "model", "prediction", "latency_s"]],
@@ -782,10 +819,10 @@ def render_live_studio(api_key: str) -> None:
         d1, d2 = st.columns(2)
         with d1:
             jsonl_data = "\n".join(json.dumps(x, ensure_ascii=False) for x in df_res.to_dict("records"))
-            st.download_button("JSONL İndir", jsonl_data.encode("utf-8"), "live_studio_results.jsonl", "application/json")
+            st.download_button("Download JSONL", jsonl_data.encode("utf-8"), "live_studio_results.jsonl", "application/json")
         with d2:
             st.download_button(
-                "Excel Raporu İndir",
+                "Download Excel report",
                 build_excel_report_bytes(df_res),
                 "live_studio_report.xlsx",
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

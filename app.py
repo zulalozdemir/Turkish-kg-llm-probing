@@ -105,13 +105,13 @@ with st.sidebar:
     )
 
     page = st.radio(
-        "Demo Modülleri",
+        "Explore",
         [
-            "Replay: Tür İpucu Etkisi",
-            "Deney Sonuçları",
-            "Canlı Probing Stüdyosu",
-            "Dataset Havuzu & Bilgi Grafiği",
-            "Kayıtlı Sonuçlar",
+            "Replay Lab",
+            "Results Dashboard",
+            "Live Probing Studio",
+            "Dataset & Graph Explorer",
+            "Saved Runs",
         ],
         index=0,
     )
@@ -131,13 +131,13 @@ with st.sidebar:
     )
     st.session_state["or_api_key"] = api_key
 
-if page == "Replay: Tür İpucu Etkisi":
+if page == "Replay Lab":
     render_experiment_replay()
-elif page == "Deney Sonuçları":
+elif page == "Results Dashboard":
     render_experiment_results()
-elif page == "Canlı Probing Stüdyosu":
+elif page == "Live Probing Studio":
     render_live_studio(api_key=api_key)
-elif page == "Dataset Havuzu & Bilgi Grafiği":
+elif page == "Dataset & Graph Explorer":
     render_dataset_hub()
 else:
     render_results_compact()

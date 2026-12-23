@@ -25,14 +25,14 @@ def _all_models() -> Dict[str, Dict[str, Any]]:
 
 
 def render_results_compact() -> None:
-    st.markdown("## Kayıtlı Deney Sonuçları")
+    st.markdown("## Saved Experiment Results")
 
-    with st.expander("+ Yeni Model Sonucu / Hata Analizi Yükle (.xlsx / .jsonl)", expanded=False):
+    with st.expander("+ Upload new model results / error analysis (.xlsx / .jsonl)", expanded=False):
         u1, u2 = st.columns(2)
         with u1:
-            up_res = st.file_uploader("Sonuç Dosyası", type=["xlsx", "jsonl"], key="rc_up_res")
+            up_res = st.file_uploader("Results file", type=["xlsx", "jsonl"], key="rc_up_res")
         with u2:
-            up_err = st.file_uploader("Hata Analizi (opsiyonel)", type=["xlsx"], key="rc_up_err")
+            up_err = st.file_uploader("Error analysis (optional)", type=["xlsx"], key="rc_up_err")
         if up_res is not None:
             df_u = parse_results_file(up_res, up_res.name)
             if df_u is not None and not df_u.empty:
@@ -46,7 +46,7 @@ def render_results_compact() -> None:
                     "df_guide": g_u,
                     "df_verify": v_u,
                 }
-                st.success(f"{key} yüklendi ({len(df_u)} satır).")
+                st.success(f"{key} uploaded ({len(df_u)} rows).")
 
     models = _all_models()
     benchmarks = load_report_benchmarks()
@@ -65,7 +65,7 @@ def render_results_compact() -> None:
                 comp_rows.append(
                     {
                         "Model": short_m,
-                        "Yöntem": ms,
+                        "Method": ms,
                         "Exact (%)": round(sub["exact_match"].mean() * 100, 1),
                         "Contains (%)": round(sub["contains_match"].mean() * 100, 1),
                     }
@@ -74,14 +74,14 @@ def render_results_compact() -> None:
         if not df_l.empty and "group" in df_l.columns:
             tot = len(df_l)
             g_map = {
-                "0. Correct": "Doğru",
-                "1. Probably not an error (metric too strict)": "A · Metrik Katı",
-                "2. Valid/plausible but different from KG target": "B · Geçerli ≠ KG",
-                "3. Real model error": "C · Gerçek Hata",
+                "0. Correct": "Correct",
+                "1. Probably not an error (metric too strict)": "A · Metric too strict",
+                "2. Valid/plausible but different from KG target": "B · Valid ≠ KG target",
+                "3. Real model error": "C · Real error",
             }
             vc = df_l["group"].map(g_map).fillna(df_l["group"]).value_counts()
-            for g in ["Doğru", "A · Metrik Katı", "B · Geçerli ≠ KG", "C · Gerçek Hata"]:
-                grp_rows.append({"Model": short_m, "Grup": g, "Oran (%)": round(vc.get(g, 0) / tot * 100, 1)})
+            for g in ["Correct", "A · Metric too strict", "B · Valid ≠ KG target", "C · Real error"]:
+                grp_rows.append({"Model": short_m, "Group": g, "Share (%)": round(vc.get(g, 0) / tot * 100, 1)})
 
     for bm in benchmarks.get("models", []):
         if bm.get("is_preliminary"):
@@ -91,19 +91,19 @@ def render_results_compact() -> None:
             comp_rows.append(
                 {
                     "Model": bm["display_name"],
-                    "Yöntem": ms,
+                    "Method": ms,
                     "Exact (%)": mv.get("exact", 0.0),
                     "Contains (%)": mv.get("contains", 0.0),
                 }
             )
         bmap = {
-            "0. Doğru (Exact Match)": "Doğru",
-            "A. Eşleştirici Çok Katı": "A · Metrik Katı",
-            "B. Geçerli ama KG Hedefi Değil": "B · Geçerli ≠ KG",
-            "C. Gerçek Model Hatası": "C · Gerçek Hata",
+            "0. Doğru (Exact Match)": "Correct",
+            "A. Eşleştirici Çok Katı": "A · Metric too strict",
+            "B. Geçerli ama KG Hedefi Değil": "B · Valid ≠ KG target",
+            "C. Gerçek Model Hatası": "C · Real error",
         }
         for k, v in bm.get("group_breakdown", {}).items():
-            grp_rows.append({"Model": bm["display_name"], "Grup": bmap.get(k, k), "Oran (%)": v})
+            grp_rows.append({"Model": bm["display_name"], "Group": bmap.get(k, k), "Share (%)": v})
 
     c1, c2 = st.columns([1.2, 1.0], gap="medium")
     with c1:
@@ -113,36 +113,36 @@ def render_results_compact() -> None:
             alt.Chart(df_c)
             .mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4)
             .encode(
-                x=alt.X("Yöntem:N", sort=["Cloze", "Direct QA", "Type-Aware QA"], title="", axis=alt.Axis(labelAngle=0)),
+                x=alt.X("Method:N", sort=["Cloze", "Direct QA", "Type-Aware QA"], title="", axis=alt.Axis(labelAngle=0)),
                 y=alt.Y(f"{met}:Q", scale=alt.Scale(domain=[0, 50]), title=met),
                 color=alt.Color("Model:N", scale=alt.Scale(range=["#123C69", "#D9822B", "#2E7D6B", "#7C3AED"]), legend=alt.Legend(orient="top", title="")),
                 xOffset="Model:N",
-                tooltip=["Model", "Yöntem", met],
+                tooltip=["Model", "Method", met],
             )
-            .properties(height=270, title="Model × Yöntem")
+            .properties(height=270, title="Model × Method")
         )
         st.altair_chart(ch1, use_container_width=True)
 
     with c2:
         df_g = pd.DataFrame(grp_rows)
-        g_order = ["Doğru", "A · Metrik Katı", "B · Geçerli ≠ KG", "C · Gerçek Hata"]
+        g_order = ["Correct", "A · Metric too strict", "B · Valid ≠ KG target", "C · Real error"]
         ch2 = (
             alt.Chart(df_g)
             .mark_bar(cornerRadius=3)
             .encode(
-                x=alt.X("Oran (%):Q", stack="normalize", axis=alt.Axis(format="%", title="")),
+                x=alt.X("Share (%):Q", stack="normalize", axis=alt.Axis(format="%", title="")),
                 y=alt.Y("Model:N", title=""),
-                color=alt.Color("Grup:N", sort=g_order, scale=alt.Scale(domain=g_order, range=["#123C69", "#7FA6C9", "#E8B67D", "#B45309"]), legend=alt.Legend(orient="top", title="")),
-                tooltip=["Model", "Grup", alt.Tooltip("Oran (%):Q", format=".1f")],
+                color=alt.Color("Group:N", sort=g_order, scale=alt.Scale(domain=g_order, range=["#123C69", "#7FA6C9", "#E8B67D", "#B45309"]), legend=alt.Legend(orient="top", title="")),
+                tooltip=["Model", "Group", alt.Tooltip("Share (%):Q", format=".1f")],
             )
-            .properties(height=270, title="Hata Dağılımı (0 / A / B / C)")
+            .properties(height=270, title="Error distribution (0 / A / B / C)")
         )
         st.altair_chart(ch2, use_container_width=True)
 
     # Row-level Heatmap + Filterable Table
-    t_hm, t_err = st.tabs(["İlişki Isı Haritası", "Hatalılar & Satır Filtresi"])
+    t_hm, t_err = st.tabs(["Relation heatmap", "Errors & row filter"])
 
-    sel_m = st.selectbox("Satır Bazlı Model", list(models.keys()), format_func=lambda k: models[k]["display_name"], key="rc_selm")
+    sel_m = st.selectbox("Row-level model", list(models.keys()), format_func=lambda k: models[k]["display_name"], key="rc_selm")
     meta_s = models[sel_m]
     df_r = meta_s["df_results"]
     df_l = meta_s.get("df_labeled", pd.DataFrame())
@@ -151,18 +151,18 @@ def render_results_compact() -> None:
         succ = df_r[df_r["status"] == "success"]
         piv = (
             succ.groupby(["relation", "prompt_method"])
-            .agg(Skor=("exact_match", lambda x: round(x.mean() * 100, 1)), n=("task_id", "count"))
+            .agg(Score=("exact_match", lambda x: round(x.mean() * 100, 1)), n=("task_id", "count"))
             .reset_index()
         )
-        piv["Yöntem"] = piv["prompt_method"].map(METHOD_SHORT).fillna(piv["prompt_method"])
+        piv["Method"] = piv["prompt_method"].map(METHOD_SHORT).fillna(piv["prompt_method"])
         hm = (
             alt.Chart(piv)
             .mark_rect(cornerRadius=3, stroke="#FFFFFF", strokeWidth=2)
             .encode(
-                x=alt.X("Yöntem:N", sort=["Cloze", "Direct QA", "Type-Aware QA"], title="", axis=alt.Axis(labelAngle=0)),
-                y=alt.Y("relation:N", sort=alt.EncodingSortField(field="Skor", op="mean", order="descending"), title=""),
-                color=alt.Color("Skor:Q", scale=alt.Scale(scheme="blues", domain=[0, 100]), title="%"),
-                tooltip=["relation", "Yöntem", "Skor", "n"],
+                x=alt.X("Method:N", sort=["Cloze", "Direct QA", "Type-Aware QA"], title="", axis=alt.Axis(labelAngle=0)),
+                y=alt.Y("relation:N", sort=alt.EncodingSortField(field="Score", op="mean", order="descending"), title=""),
+                color=alt.Color("Score:Q", scale=alt.Scale(scheme="blues", domain=[0, 100]), title="%"),
+                tooltip=["relation", "Method", "Score", "n"],
             )
             .properties(height=380)
         )
@@ -170,10 +170,10 @@ def render_results_compact() -> None:
             alt.Chart(piv)
             .mark_text(fontWeight="bold", fontSize=11)
             .encode(
-                x=alt.X("Yöntem:N", sort=["Cloze", "Direct QA", "Type-Aware QA"]),
-                y=alt.Y("relation:N", sort=alt.EncodingSortField(field="Skor", op="mean", order="descending")),
-                text=alt.Text("Skor:Q", format=".0f"),
-                color=alt.condition(alt.datum.Skor > 50, alt.value("#FFFFFF"), alt.value("#1E293B")),
+                x=alt.X("Method:N", sort=["Cloze", "Direct QA", "Type-Aware QA"]),
+                y=alt.Y("relation:N", sort=alt.EncodingSortField(field="Score", op="mean", order="descending")),
+                text=alt.Text("Score:Q", format=".0f"),
+                color=alt.condition(alt.datum.Score > 50, alt.value("#FFFFFF"), alt.value("#1E293B")),
             )
         )
         st.altair_chart(hm + txt, use_container_width=True)
@@ -182,22 +182,22 @@ def render_results_compact() -> None:
         if not df_l.empty:
             f1, f2 = st.columns(2)
             with f1:
-                codes = ["Hatalılar (OK Hariç)", "Tümü", "OK"] + sorted(c for c in df_l["code"].unique() if c != "OK")
+                codes = ["Errors (excluding OK)", "All", "OK"] + sorted(c for c in df_l["code"].unique() if c != "OK")
                 c_pick = st.selectbox("Kod", codes, key="rc_code")
             with f2:
-                rels = ["Tümü"] + sorted(df_l["relation"].unique().tolist())
-                r_pick = st.selectbox("İlişki", rels, key="rc_rel")
+                rels = ["All"] + sorted(df_l["relation"].unique().tolist())
+                r_pick = st.selectbox("Relation", rels, key="rc_rel")
             v = df_l.copy()
-            if c_pick == "Hatalılar (OK Hariç)":
+            if c_pick == "Errors (excluding OK)":
                 v = v[v["code"] != "OK"]
-            elif c_pick != "Tümü":
+            elif c_pick != "All":
                 v = v[v["code"] == c_pick]
-            if r_pick != "Tümü":
+            if r_pick != "All":
                 v = v[v["relation"] == r_pick]
             cols = [c for c in ["task_id", "subject", "relation", "target (KG)", "method", "prediction", "code", "category"] if c in v.columns]
             st.dataframe(v[cols], use_container_width=True, hide_index=True, height=380)
         else:
-            only_f = st.checkbox("Sadece Hatalılar", value=True, key="rc_onlyf")
+            only_f = st.checkbox("Errors only", value=True, key="rc_onlyf")
             v = df_r[df_r["exact_match"] == 0] if only_f else df_r
             st.dataframe(
                 v[["task_id", "subject", "relation", "target", "prompt_method", "prediction", "exact_match", "contains_match"]],
