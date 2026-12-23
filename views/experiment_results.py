@@ -2,6 +2,7 @@
 """Deney Sonuçları: (1) baseline / parantez / cevap türü, (2) head türü eklemenin etkisi (altı model)."""
 from __future__ import annotations
 
+import html as _h
 import json
 from pathlib import Path
 
@@ -15,6 +16,81 @@ STIL_AD = {"f0_yok": "Baseline", "f2_parantez": "Parenthesis", "f4_cevap_turu": 
 STIL_RENK = [GRAY, ORANGE, NAVY]
 MODEL_SIRASI = ["DeepSeek V4 Pro", "DeepSeek V4.1 Flash", "Qwen 3.5 27B", "Qwen 3.5 9B", "Gemma 3 27B", "Gemma 3 12B"]
 KOSUL_AD = {"T1_wd": "Wikidata head type", "T2_dbp": "DBpedia head type", "B2": "Noise (same question again)"}
+
+
+_CSS = """
+<style>
+.rs-hero{background:linear-gradient(135deg,#123C69 0%,#1E5A96 100%);color:#fff;border-radius:14px;padding:18px 24px;margin:4px 0 18px 0}
+.rs-hero b{color:#FFD9A8}
+.rs-hero .t{font-size:1.05rem;line-height:1.55}
+.rs-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:0 0 22px 0}
+.rs-tile{border-radius:12px;padding:14px 18px;border-top:5px solid #8A94A6;background:#F1F2F5}
+.rs-tile.wd{background:#E8EEF7;border-top-color:#123C69}
+.rs-tile.db{background:#FDF0E1;border-top-color:#D9822B}
+.rs-tile h4{margin:0 0 6px 0;font-size:.95rem;color:#374151}
+.rs-tile.wd h4{color:#123C69}.rs-tile.db h4{color:#A85F12}
+.rs-tile .big{font-size:1.5rem;font-weight:800;color:#1F2937;line-height:1.3}
+.rs-tile .sm{font-size:.82rem;color:#4B5563}
+.rs-tile .ok{color:#047857;font-weight:700}.rs-tile .no{color:#6B7280;font-weight:700}
+.rs-band{margin:30px 0 12px 0;padding:11px 18px;border-radius:10px;font-weight:700;font-size:1.25rem}
+.rs-band small{font-weight:500;font-size:.85rem;opacity:.85;margin-left:10px}
+.rs-b1{background:#F3EBDD;color:#5B4220;border-left:8px solid #D9822B}
+.rs-b2{background:#123C69;color:#fff;border-left:8px solid #D9822B}
+.rs-b3{background:#E8EEF7;color:#123C69;border-left:8px solid #123C69}
+.rs-note{background:#FFFFFF;border:1px solid #E5E7EB;border-left:5px solid #8A94A6;border-radius:8px;padding:10px 16px;
+  font-size:.9rem;color:#4B5563;line-height:1.55;margin:6px 0 4px 0}
+
+.st-key-rs_c1,.st-key-rs_c2{background:transparent;border:1px solid #D9D4C7;border-radius:14px;padding:14px 18px}
+.rs-note{box-shadow:0 1px 3px rgba(18,60,105,.06)}
+
+.rs-tbl-wrap{overflow-x:auto;border-radius:12px;border:1px solid #D9D4C7;margin:4px 0 10px 0}
+table.rs-tbl{border-collapse:collapse;width:100%;font-size:.92rem;color:#1F2937;background:#FFFFFF}
+table.rs-tbl th{background:#123C69;color:#fff;font-weight:600;text-align:left;padding:10px 12px;white-space:nowrap}
+table.rs-tbl th.grp{background:#1E5A96;text-align:center;border-left:2px solid #F7F5F0}
+table.rs-tbl td{padding:8px 12px;border-top:1px solid #ECE8DE;white-space:nowrap}
+table.rs-tbl td.num{text-align:right;font-variant-numeric:tabular-nums}
+table.rs-tbl tr:nth-child(even) td{background:#FAF8F3}
+table.rs-tbl tr.sig td{background:#E3F4EA}
+table.rs-tbl tr.mrow td{background:#E8EEF7;color:#123C69;font-weight:700;border-top:2px solid #123C69}
+.rs-chip{display:inline-block;padding:2px 10px;border-radius:999px;font-size:.82rem;font-weight:600}
+.chip-wd{background:#DCE6F4;color:#123C69}.chip-db{background:#FBE3C6;color:#A85F12}.chip-no{background:#E5E7EB;color:#4B5563}
+.chip-pe{background:#D6EEF2;color:#0E6577}.chip-np{background:#EDE4F5;color:#5B3A87}
+.rs-pos{color:#047857;font-weight:700}.rs-neg{color:#B91C1C;font-weight:700}.rs-zero{color:#6B7280;font-weight:600}
+.rs-p{display:inline-block;padding:1px 9px;border-radius:6px;font-weight:700;font-size:.85rem}
+.rs-p.s{background:#BFE8CF;color:#065F46}.rs-p.n{background:#F1F2F5;color:#4B5563}
+</style>
+"""
+
+
+def _band(sinif: str, metin: str, alt: str = "") -> None:
+    ek = f"<small>{alt}</small>" if alt else ""
+    st.markdown(f"<div class='rs-band {sinif}'>{metin}{ek}</div>", unsafe_allow_html=True)
+
+
+def _not(metin_html: str) -> None:
+    st.markdown(f"<div class='rs-note'>{metin_html}</div>", unsafe_allow_html=True)
+
+
+def _p(x: float) -> str:
+    return "p<0.001" if x < 0.001 else f"p={x:.3f}"
+
+
+def _tiles(ozet) -> str:
+    """Headline cards: pooled difference from the baseline (6 models, entity level), read from the summary file."""
+    h = {(r["koşul"], r["metrik"]): r for r in ozet["havuz"] if r["ref"] == "B0"}
+    def kutu(sinif, baslik, k, n_etiket):
+        a, b = h[(k, "top1")], h[(k, "top5")]
+        def satir(ad, r):
+            sig = r["p"] < 0.05
+            cls = "ok" if sig else "no"
+            return f"<div class='big'>{r['fark']:+.1f} pp <span class='sm'>{ad}</span></div><div class='sm'><span class='{cls}'>{_p(r['p'])}</span></div>"
+        return (f"<div class='rs-tile {sinif}'><h4>{baslik}</h4>{satir('Top-1', a)}{satir('Top-5', b)}"
+                f"<div class='sm'>{a['n_entity']} entities · {n_etiket}</div></div>")
+    return ("<div class='rs-tiles'>"
+            + kutu("wd", "+ Wikidata head type", "T1_wd", "6 models pooled")
+            + kutu("db", "+ DBpedia head type", "T2_dbp", "6 models pooled")
+            + kutu("", "Noise (same question again)", "B2", "6 models pooled")
+            + "</div>")
 
 
 @st.cache_data(show_spinner=False)
@@ -43,6 +119,79 @@ def _kisi_ayrimi():
     return pd.DataFrame(out)
 
 
+_CHIP = {"T1_wd": ("chip-wd", "Wikidata head type"), "T2_dbp": ("chip-db", "DBpedia head type"), "B2": ("chip-no", "Noise (same question again)")}
+
+
+def _chip(kosul: str) -> str:
+    c, t = _CHIP[kosul]
+    return f"<span class='rs-chip {c}'>{t}</span>"
+
+
+def _delta(x: float, nd: int = 2) -> str:
+    cls = "rs-pos" if x > 0.0049 else ("rs-neg" if x < -0.0049 else "rs-zero")
+    return f"<span class='{cls}'>{x:+.{nd}f}</span>"
+
+
+def _pbadge(x: float) -> str:
+    txt = "&lt;0.001" if x < 0.001 else f"{x:.3f}"
+    return f"<span class='rs-p {'s' if x < 0.05 else 'n'}'>{txt}</span>"
+
+
+def _html_tablo(basliklar, satirlar, sig_satir=None) -> str:
+    th = "".join(basliklar)
+    govde = ""
+    for i, (sinif, hucreler) in enumerate(satirlar):
+        govde += f"<tr class='{sinif}'>" + "".join(hucreler) + "</tr>"
+    return f"<div class='rs-tbl-wrap'><table class='rs-tbl'><thead><tr>{th}</tr></thead><tbody>{govde}</tbody></table></div>"
+
+
+def _havuz_tablosu(ozet) -> str:
+    sira = {"T1_wd": 0, "T2_dbp": 1, "B2": 2}
+    rows = sorted([r for r in ozet["havuz"] if r["ref"] == "B0"], key=lambda r: (sira[r["koşul"]], r["metrik"]))
+    satir = []
+    for r in rows:
+        sinif = "sig" if r["p"] < 0.05 and r["koşul"] != "B2" else ""
+        satir.append((sinif, [
+            f"<td>{_chip(r['koşul'])}</td>", f"<td>{'Top-1' if r['metrik'] == 'top1' else 'Top-5'}</td>",
+            f"<td class='num'>{r['n_entity']}</td>", f"<td class='num'>{_delta(r['fark'])} pp</td>", f"<td>{_pbadge(r['p'])}</td>"]))
+    return _html_tablo(["<th>Condition</th>", "<th>Metric</th>", "<th>Number of entities</th>", "<th>Difference</th>", "<th>p</th>"], satir)
+
+
+def _model_tablosu(ozet) -> str:
+    t = pd.DataFrame(ozet["fark_B0"])
+    t = t[t["koşul"].isin(["T1_wd", "T2_dbp", "B2"])].copy()
+    t["_m"] = t["model"].map({m: i for i, m in enumerate(MODEL_SIRASI)})
+    t["_k"] = t["koşul"].map({"T1_wd": 0, "T2_dbp": 1, "B2": 2})
+    t = t.sort_values(["_m", "_k"])
+    bas = ["<th>Condition</th>", "<th>Questions</th>",
+           "<th class='grp'>Top-1 baseline</th>", "<th>Top-1 with condition</th>", "<th>Δ Top-1 (pp)</th>", "<th>p</th>",
+           "<th class='grp'>Top-5 baseline</th>", "<th>Top-5 with condition</th>", "<th>Δ Top-5 (pp)</th>", "<th>p</th>"]
+    satir = []
+    for m, g in t.groupby("model", sort=False):
+        satir.append(("mrow", [f"<td colspan='{len(bas)}'>{_h.escape(m)}</td>"]))
+        for _, r in g.iterrows():
+            sinif = "sig" if (r["top1_entp"] < 0.05 or r["top5_entp"] < 0.05) and r["koşul"] != "B2" else ""
+            satir.append((sinif, [
+                f"<td>{_chip(r['koşul'])}</td>", f"<td class='num'>{int(r['soru'])}</td>",
+                f"<td class='num'>{r['top1_b0']:.1f}</td>", f"<td class='num'>{r['top1_k']:.1f}</td>",
+                f"<td class='num'>{_delta(r['top1_fark'], 1)}</td>", f"<td>{_pbadge(r['top1_entp'])}</td>",
+                f"<td class='num'>{r['top5_b0']:.1f}</td>", f"<td class='num'>{r['top5_k']:.1f}</td>",
+                f"<td class='num'>{_delta(r['top5_fark'], 1)}</td>", f"<td>{_pbadge(r['top5_entp'])}</td>"]))
+    return _html_tablo(bas, satir)
+
+
+def _kisi_tablosu() -> str:
+    d = _kisi_ayrimi()
+    rk = {"Wikidata head type": "T1_wd", "DBpedia head type": "T2_dbp"}
+    satir = []
+    for _, r in d.iterrows():
+        kisi = r["Question group"].startswith("Person")
+        grup = f"<span class='rs-chip {'chip-pe' if kisi else 'chip-np'}'>{_h.escape(r['Question group'])}</span>"
+        satir.append(("", [f"<td>{_chip(rk[r['Condition']])}</td>", f"<td>{grup}</td>", f"<td class='num'>{int(r['Questions (6 models)'])}</td>",
+                           f"<td class='num'>{_delta(r['Δ Top-1 (pp)'], 1)}</td>", f"<td class='num'>{_delta(r['Δ Top-5 (pp)'], 1)}</td>"]))
+    return _html_tablo(["<th>Condition</th>", "<th>Question group</th>", "<th>Questions (6 models)</th>", "<th>Δ Top-1 (pp)</th>", "<th>Δ Top-5 (pp)</th>"], satir)
+
+
 def _stil_grafigi(ozet, metrik: str):
     rows = []
     for model, d in ozet["stil"].items():
@@ -55,7 +204,7 @@ def _stil_grafigi(ozet, metrik: str):
     base = alt.Chart(df).encode(
         x=alt.X("Model:N", title=None, axis=alt.Axis(labelAngle=0, labelLimit=220)),
         xOffset=alt.XOffset("Method:N", sort=sira),
-        color=alt.Color("Method:N", sort=sira, scale=alt.Scale(domain=sira, range=STIL_RENK), legend=alt.Legend(title=None, orient="top")),
+        color=alt.Color("Method:N", sort=sira, scale=alt.Scale(domain=sira, range=STIL_RENK), legend=alt.Legend(title=None, orient="top", labelLimit=320)),
         tooltip=["Model", "Method", "Accuracy (%)", "Alt", "Üst"],
     )
     barlar = base.mark_bar(cornerRadiusTopLeft=3, cornerRadiusTopRight=3).encode(
@@ -78,64 +227,63 @@ def _etki_grafigi(ozet, metrik: str, kosullar):
         x=alt.X("Model:N", sort=MODEL_SIRASI, title=None, axis=alt.Axis(labelAngle=0, labelLimit=220)),
         xOffset=alt.XOffset("Condition:N", sort=sira),
         y=alt.Y("Difference (pp):Q", title=f"{metrik.upper().replace('TOP', 'Top-')} difference (percentage points vs. baseline)"),
-        color=alt.Color("Condition:N", sort=sira, scale=alt.Scale(domain=sira, range=[renk[k] for k in kosullar]), legend=alt.Legend(title=None, orient="top")),
-        opacity=alt.condition(alt.datum["Significant (p<0.05)"] == "yes", alt.value(1.0), alt.value(0.55)),
+        color=alt.Color("Condition:N", sort=sira, scale=alt.Scale(domain=sira, range=[renk[k] for k in kosullar]), legend=alt.Legend(title=None, orient="top", labelLimit=320)),
         tooltip=["Model", "Condition", "Difference (pp)", "p (entity level)", "Significant (p<0.05)"],
     )
     sifir = alt.Chart(pd.DataFrame({"y": [0]})).mark_rule(color="#3b3b3b").encode(y="y:Q")
-    return (ch + sifir).properties(height=330)
+    yildiz = alt.Chart(df[df["Significant (p<0.05)"] == "yes"]).mark_text(text="*", fontSize=22, fontWeight="bold", color="#1F2937", dy=4, baseline="bottom").encode(
+        x=alt.X("Model:N", sort=MODEL_SIRASI),
+        xOffset=alt.XOffset("Condition:N", sort=sira),
+        y="Difference (pp):Q",
+    )
+    return (ch + yildiz + sifir).properties(height=330)
 
 
 def render_experiment_results():
     ozet = _ozet()
+    st.markdown(_CSS, unsafe_allow_html=True)
     st.title("Results Dashboard")
+    st.markdown(
+        "<div class='rs-hero'><div class='t'><b>Question:</b> does adding the type of the subject entity to the question help a model recall the answer? "
+        "Below: the headline result (differences from the baseline, all six models pooled), then the details.</div></div>",
+        unsafe_allow_html=True,
+    )
+    st.markdown(_tiles(ozet), unsafe_allow_html=True)
 
     # ---------------- 1. üç yöntem ----------------
-    st.markdown("### 1) Baseline, parenthesis and answer type")
-    metrik = st.radio("Metric", ["top1", "top5"], format_func=lambda m: "Top-1" if m == "top1" else "Top-5", horizontal=True, key="m_stil")
-    st.altair_chart(_stil_grafigi(ozet, metrik), use_container_width=True)
-    st.caption(
-        "On the **34 rows (102 questions)** whose relation name carries extra information (inverse direction, year, country, etc.), with two models. "
+    _band("rs-b1", "1) Baseline, parenthesis and answer type", "34 rows · 2 models")
+    with st.container(key="rs_c1"):
+        metrik = st.radio("Metric", ["top1", "top5"], format_func=lambda m: "Top-1" if m == "top1" else "Top-5", horizontal=True, key="m_stil")
+        st.altair_chart(_stil_grafigi(ozet, metrik), use_container_width=True)
+    _not(
+        "On the <b>34 rows (102 questions)</b> whose relation name carries extra information (inverse direction, year, country, etc.), with two models. "
         "Error bars are row-level bootstrap 95% confidence intervals; the sample is small, so the intervals are wide and "
         "differences between the methods are not settled by this data. Baseline is the lowest in both models."
     )
 
     # ---------------- 2. head türü ----------------
-    st.markdown("### 2) Adding the head (subject) type to the question")
-    c1, c2 = st.columns([1, 2])
-    metrik2 = c1.radio("Metric", ["top1", "top5"], format_func=lambda m: "Top-1" if m == "top1" else "Top-5", horizontal=True, key="m_tur")
-    gurultu = c2.checkbox("Also show the noise condition (same question asked a second time)", value=True)
-    kosullar = ["T1_wd", "T2_dbp"] + (["B2"] if gurultu else [])
-    st.altair_chart(_etki_grafigi(ozet, metrik2, kosullar), use_container_width=True)
-    st.caption(
-        "Each bar is the percentage-point difference from the baseline on the same questions. Dark bars have entity-level p<0.05. "
+    _band("rs-b2", "2) Adding the head (subject) type to the question", "222 rows · 6 models")
+    with st.container(key="rs_c2"):
+        c1, c2 = st.columns([1, 2])
+        metrik2 = c1.radio("Metric", ["top1", "top5"], format_func=lambda m: "Top-1" if m == "top1" else "Top-5", horizontal=True, key="m_tur")
+        gurultu = c2.checkbox("Also show the noise condition (same question asked a second time)", value=True)
+        kosullar = ["T1_wd", "T2_dbp"] + (["B2"] if gurultu else [])
+        st.altair_chart(_etki_grafigi(ozet, metrik2, kosullar), use_container_width=True)
+    _not(
+        "Each bar is the percentage-point difference from the baseline on the same questions. A <b>*</b> above a bar means entity-level p&lt;0.05. "
         "Noise bars show the random difference obtained by asking the same question again; the type effect should be above that."
     )
 
-    st.markdown("**All six models pooled**")
-    h = pd.DataFrame(ozet["havuz"])
-    h = h[h["ref"] == "B0"] if "ref" in h else h
-    h["Condition"] = h["koşul"].map({**KOSUL_AD})
-    h["Metric"] = h["metrik"].map({"top1": "Top-1", "top5": "Top-5"})
-    h = h.rename(columns={"n_entity": "Number of entities", "fark": "Difference (pp)", "p": "p"})
-    h["Difference (pp)"] = h["Difference (pp)"].round(2)
-    h["p"] = h["p"].map(lambda x: "<0.001" if x < 0.001 else f"{x:.3f}")
-    st.dataframe(h[["Condition", "Metric", "Number of entities", "Difference (pp)", "p"]], hide_index=True, use_container_width=True)
-    st.caption("The unit is the subject (entity); sign-flip permutation test with 40,000 permutations. The Bonferroni threshold (4 comparisons) is 0.0125: only the Wikidata type passes it. The pooled analysis was added post hoc.")
+    _band("rs-b3", "All six models pooled")
+    st.markdown(_havuz_tablosu(ozet), unsafe_allow_html=True)
+    _not("The unit is the subject (entity); sign-flip permutation test with 40,000 permutations. The Bonferroni threshold (4 comparisons) is 0.0125: only the Wikidata type passes it. The pooled analysis was added post hoc.")
 
     with st.expander("Per-model detail table"):
-        t = pd.DataFrame(ozet["fark_B0"])
-        t = t[t["koşul"].isin(["T1_wd", "T2_dbp", "B2"])]
-        t["Condition"] = t["koşul"].map(KOSUL_AD)
-        t = t.rename(columns={"model": "Model", "soru": "Questions", "top1_b0": "Top-1 baseline", "top1_k": "Top-1 condition", "top1_fark": "Δ Top-1",
-                              "top1_entp": "p (Top-1)", "top5_b0": "Top-5 baseline", "top5_k": "Top-5 condition", "top5_fark": "Δ Top-5", "top5_entp": "p (Top-5)"})
-        t["_s"] = t["Model"].map({m: i for i, m in enumerate(MODEL_SIRASI)})
-        t = t.sort_values(["_s", "Condition"])
-        st.dataframe(t[["Model", "Condition", "Questions", "Top-1 baseline", "Top-1 condition", "Δ Top-1", "p (Top-1)",
-                        "Top-5 baseline", "Top-5 condition", "Δ Top-5", "p (Top-5)"]].round(3), hide_index=True, use_container_width=True)
+        st.markdown(_model_tablosu(ozet), unsafe_allow_html=True)
+        st.caption("Green rows: entity-level p<0.05 in Top-1 or Top-5. Values are accuracy in %; Δ is the difference in percentage points.")
 
     with st.expander("Person questions vs. others (post hoc, exploratory split)"):
-        st.dataframe(_kisi_ayrimi(), hide_index=True, use_container_width=True)
+        st.markdown(_kisi_tablosu(), unsafe_allow_html=True)
         st.caption(
             "For questions whose head type is 'insan' (human), adding the type has almost no effect; for the other questions it is clear. "
             "This split was made after the experiment was designed and is confounded with relation type (person questions ask different relations); "
