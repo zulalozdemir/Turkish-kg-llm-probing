@@ -101,7 +101,7 @@ def build_kg_graph_html(
                 "id": h,
                 "label": h,
                 "role": "Head",
-                "entity_type": h_type or "Varlık",
+                "entity_type": h_type or "Entity",
                 "extra_type": h_extra,
                 "qid": h_qid,
                 "kind": h_kind,
@@ -115,7 +115,7 @@ def build_kg_graph_html(
                 "id": t,
                 "label": t,
                 "role": "Tail",
-                "entity_type": t_type or "Hedef",
+                "entity_type": t_type or "Target",
                 "extra_type": t_extra,
                 "qid": t_qid,
                 "kind": t_kind,
@@ -241,19 +241,19 @@ def build_kg_graph_html(
 <body>
 <div class="wrap">
   <div id="info" class="info-card">
-    <div class="info-title">Bilgi Grafiği (Vis.js)</div>
-    <div style="color:#475569;">Düğümleri sürükleyebilir, yakınlaştırabilir, detaylar için bir düğüme veya ilişki okuna tıklayabilirsiniz.</div>
+    <div class="info-title">Knowledge Graph (Vis.js)</div>
+    <div style="color:#475569;">Drag nodes, zoom in/out, and click any node or relation edge to inspect details.</div>
   </div>
   <div class="toolbar">
-    <button class="btn" onclick="fitGraph()">Ekrana Sığdır</button>
-    <button class="btn" id="physBtn" onclick="togglePhysics()">Fiziği Aç</button>
+    <button class="btn" onclick="fitGraph()">Fit to Screen</button>
+    <button class="btn" id="physBtn" onclick="togglePhysics()">Enable Physics</button>
   </div>
   <div class="legend">
-    <span><span class="dot" style="background:#123C69"></span>Coğrafya</span>
-    <span><span class="dot" style="background:#2E7D6B"></span>Astronomi</span>
-    <span><span class="dot" style="background:#7C3AED"></span>Kişi / Siyaset</span>
-    <span><span class="dot" style="background:#0369A1"></span>Kurum / Yazılım</span>
-    <span><span class="dot" style="background:#B45309"></span>Sayısal / Literal</span>
+    <span><span class="dot" style="background:#123C69"></span>Geography</span>
+    <span><span class="dot" style="background:#2E7D6B"></span>Astronomy</span>
+    <span><span class="dot" style="background:#7C3AED"></span>Person / Politics</span>
+    <span><span class="dot" style="background:#0369A1"></span>Organization / Software</span>
+    <span><span class="dot" style="background:#B45309"></span>Numeric / Literal</span>
   </div>
   <div id="kg-network"></div>
 </div>
@@ -265,7 +265,7 @@ const container = document.getElementById("kg-network");
 
 function initGraph() {{
   if (typeof vis === "undefined") {{
-    info.innerHTML = '<div class="info-title">Kütüphane yüklenemedi</div><div>İnternet bağlantısı gerekli (vis-network CDN).</div>';
+    info.innerHTML = '<div class="info-title">Library failed to load</div><div>Could not initialize vis-network.</div>';
     return;
   }}
 
@@ -329,7 +329,7 @@ function initGraph() {{
   network.once("stabilizationIterationsDone", () => {{
     network.setOptions({{ physics: {{ enabled: false }} }});
     physicsOn = false;
-    document.getElementById("physBtn").textContent = "Fiziği Aç";
+    document.getElementById("physBtn").textContent = "Enable Physics";
     network.fit({{ animation: {{ duration: 350, easingFunction: "easeInOutQuad" }} }});
   }});
 
@@ -340,7 +340,7 @@ function initGraph() {{
   window.togglePhysics = () => {{
     physicsOn = !physicsOn;
     network.setOptions({{ physics: {{ enabled: physicsOn }} }});
-    document.getElementById("physBtn").textContent = physicsOn ? "Fiziği Durdur" : "Fiziği Aç";
+    document.getElementById("physBtn").textContent = physicsOn ? "Pause Physics" : "Enable Physics";
   }};
 
   network.on("click", (params) => {{
@@ -349,25 +349,25 @@ function initGraph() {{
       const m = n.meta || {{}};
       const qidHtml = (m.qid && m.qid.startsWith("Q"))
         ? `<a class="qid-link" href="https://www.wikidata.org/wiki/${{m.qid}}" target="_blank">${{m.qid}} ↗</a>`
-        : `<span style="color:#64748B;">QID yok</span>`;
-      const wd = m.wikidata_label ? `<div style="margin-top:3px;"><b>Wikidata Etiketi:</b> ${{m.wikidata_label}}</div>` : "";
-      const ext = m.extra_type ? `<div style="margin-top:3px;color:#334155;"><b>WD / DBP Tür:</b> ${{m.extra_type}}</div>` : "";
+        : `<span style="color:#64748B;">No QID</span>`;
+      const wd = m.wikidata_label ? `<div style="margin-top:3px;"><b>Wikidata Label:</b> ${{m.wikidata_label}}</div>` : "";
+      const ext = m.extra_type ? `<div style="margin-top:3px;color:#334155;"><b>WD / DBP Type:</b> ${{m.extra_type}}</div>` : "";
       info.innerHTML = `
         <div class="info-title">${{n.label}}</div>
         <div style="margin-bottom:4px;">
-          <span class="badge">${{m.entity_type || "Varlık"}}</span>
+          <span class="badge">${{m.entity_type || "Entity"}}</span>
           <span class="badge">${{m.kind || "ENTITY"}}</span>
           ${{qidHtml}}
         </div>
-        <div><b>Bağlantı Sayısı:</b> ${{m.degree || 0}} triple</div>
+        <div><b>Connections:</b> ${{m.degree || 0}} triple(s)</div>
         ${{wd}}${{ext}}
       `;
     }} else if (params.edges.length > 0) {{
       const e = edges.get(params.edges[0]);
-      const tf = e.tail_feature ? `<div style="margin-top:4px;"><b>Bağlam (tail_feature):</b> ${{e.tail_feature}}</div>` : "";
-      const nt = e.note ? `<div style="margin-top:4px;color:#475569;"><b>Not / Durum:</b> ${{e.note}}</div>` : "";
+      const tf = e.tail_feature ? `<div style="margin-top:4px;"><b>Context (tail_feature):</b> ${{e.tail_feature}}</div>` : "";
+      const nt = e.note ? `<div style="margin-top:4px;color:#475569;"><b>Note / Status:</b> ${{e.note}}</div>` : "";
       info.innerHTML = `
-        <div class="info-title">İlişki (Triple)</div>
+        <div class="info-title">Relation (Triple)</div>
         <div><b>${{e.from}}</b> → <span class="badge">${{e.label}}</span> → <b>${{e.to}}</b></div>
         ${{tf}}${{nt}}
       `;

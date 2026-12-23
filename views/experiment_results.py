@@ -10,6 +10,15 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
+from core.data_loader import (
+    DATA_DIR,
+    load_entity_types_kg,
+    load_main_kg_sheet3,
+    load_wd_dbp_relations_kg,
+    parse_error_analysis_file,
+)
+from core.evaluation import temiz
+
 REPLAY = Path(__file__).resolve().parent.parent / "data" / "replay"
 NAVY, ORANGE, GRAY, LIGHT = "#123C69", "#D9822B", "#8A94A6", "#C9CED6"
 STIL_AD = {"f0_yok": "Baseline", "f2_parantez": "Parenthesis", "f4_cevap_turu": "Answer type"}
@@ -40,7 +49,8 @@ _CSS = """
 .rs-note{background:#FFFFFF;border:1px solid #E5E7EB;border-left:5px solid #8A94A6;border-radius:8px;padding:10px 16px;
   font-size:.9rem;color:#4B5563;line-height:1.55;margin:6px 0 4px 0}
 
-.st-key-rs_c1,.st-key-rs_c2{background:transparent;border:1px solid #D9D4C7;border-radius:14px;padding:14px 18px}
+.st-key-rs_c1,.st-key-rs_c2,.st-key-rs_c3{background:#FFFFFF;border:1px solid #D9D4C7;border-radius:14px;padding:14px 18px}
+.rs-b4{background:#EFEAF8;color:#4C1D95;border-left:8px solid #6D28D9}
 .rs-note{box-shadow:0 1px 3px rgba(18,60,105,.06)}
 
 .rs-tbl-wrap{overflow-x:auto;border-radius:12px;border:1px solid #D9D4C7;margin:4px 0 10px 0}
@@ -262,7 +272,7 @@ def render_experiment_results():
     )
 
     # ---------------- 2. head türü ----------------
-    _band("rs-b2", "2) Adding the head (subject) type to the question", "222 rows · 6 models")
+    _band("rs-b2", "2) Adding the head (subject) type to the question", "6 models · full benchmark")
     with st.container(key="rs_c2"):
         c1, c2 = st.columns([1, 2])
         metrik2 = c1.radio("Metric", ["top1", "top5"], format_func=lambda m: "Top-1" if m == "top1" else "Top-5", horizontal=True, key="m_tur")
@@ -289,3 +299,115 @@ def render_experiment_results():
             "This split was made after the experiment was designed and is confounded with relation type (person questions ask different relations); "
             "read it as an interesting pattern, not a firm result."
         )
+
+    # ---------------- 3. Excel tables & datasets in Dashboard ----------------
+    _band("rs-b4", "3) Project Excel Tables & Experiment Data", "inspect, filter & preview new spreadsheets")
+    with st.container(key="rs_c3"):
+        xl_choice = st.segmented_control(
+            "Spreadsheet",
+            [
+                "Main KG Table",
+                "WD & DBpedia Relations",
+                "Entity Types (WD/DBP)",
+                "Model Outputs (6 models)",
+                "Error Analysis (.xlsx)",
+                "Upload Excel / CSV",
+            ],
+            default="Main KG Table",
+            key="rs_xl_pick",
+        ) or "Main KG Table"
+
+        df_xl = pd.DataFrame()
+        dl_name = "dashboard_table.csv"
+
+        if xl_choice == "Main KG Table":
+            df_xl = load_main_kg_sheet3()
+            dl_name = "main_kg.csv"
+        elif xl_choice == "WD & DBpedia Relations":
+            df_xl = load_wd_dbp_relations_kg()
+            dl_name = "kg_wd_dbp_relations.csv"
+        elif xl_choice == "Entity Types (WD/DBP)":
+            df_xl = load_entity_types_kg()
+            dl_name = "kg_entity_types.csv"
+        elif xl_choice == "Model Outputs (6 models)":
+            rep_path = REPLAY / "replay_results.csv"
+            if rep_path.exists():
+                df_raw_rep = pd.read_csv(rep_path, keep_default_na=False)
+                fc1, fc2, fc3 = st.columns(3)
+                m_opts = ["All"] + sorted(df_raw_rep["model"].unique().tolist())
+                c_opts = ["All"] + sorted(df_raw_rep["kosul"].unique().tolist())
+                y_opts = ["All"] + sorted(df_raw_rep["yontem"].unique().tolist())
+                m_f = fc1.selectbox("Model", m_opts, key="rs_rep_m")
+                c_f = fc2.selectbox("Condition", c_opts, key="rs_rep_c")
+                y_f = fc3.selectbox("Method", y_opts, key="rs_rep_y")
+                df_xl = df_raw_rep
+                if m_f != "All":
+                    df_xl = df_xl[df_xl["model"] == m_f]
+                if c_f != "All":
+                    df_xl = df_xl[df_xl["kosul"] == c_f]
+                if y_f != "All":
+                    df_xl = df_xl[df_xl["yontem"] == y_f]
+                dl_name = "experiment_outputs.csv"
+        elif xl_choice == "Error Analysis (.xlsx)":
+            err_path = DATA_DIR / "results" / "gemma_3_27b_it_error_analysis.xlsx"
+            if err_path.exists():
+                df_xl, _g, _v = parse_error_analysis_file(err_path)
+                dl_name = "error_analysis.csv"
+        else:
+            up_xl = st.file_uploader("Upload an Excel (.xlsx) or CSV file", type=["xlsx", "csv"], key="rs_up_xl")
+            if up_xl is not None:
+                if up_xl.name.lower().endswith(".csv"):
+                    df_xl = pd.read_csv(up_xl)
+                else:
+                    xl_f = pd.ExcelFile(up_xl)
+                    sh_pick = st.selectbox("Sheet", xl_f.sheet_names, key="rs_up_sh")
+                    df_xl = pd.read_excel(xl_f, sheet_name=sh_pick)
+                for col in df_xl.columns:
+                    df_xl[col] = df_xl[col].apply(temiz)
+                dl_name = f"{Path(up_xl.name).stem}.csv"
+
+        if not df_xl.empty:
+            s_col, d_col = st.columns([3.0, 1.0])
+            with s_col:
+                q_xl = st.text_input(
+                    "Search table",
+                    placeholder="filter by entity, relation, PID, type or answer...",
+                    label_visibility="collapsed",
+                    key="rs_xl_q",
+                )
+            v_xl = df_xl
+            if q_xl.strip():
+                ql = q_xl.strip().lower()
+                v_xl = v_xl[v_xl.astype(str).apply(lambda c: c.str.lower().str.contains(ql, regex=False)).any(axis=1)]
+
+            # Quick stats bar
+            stat_cols = st.columns(4)
+            stat_cols[0].metric("Rows shown", f"{len(v_xl):,}")
+            stat_cols[1].metric("Columns", f"{len(v_xl.columns)}")
+            if "relation" in v_xl.columns:
+                stat_cols[2].metric("Unique relations", f"{v_xl['relation'].replace('', pd.NA).dropna().nunique():,}")
+            elif "model" in v_xl.columns:
+                stat_cols[2].metric("Models", f"{v_xl['model'].nunique()}")
+            else:
+                stat_cols[2].metric("Non-empty cells", f"{int((v_xl.astype(str) != '').sum().sum()):,}")
+            if "head" in v_xl.columns:
+                stat_cols[3].metric("Unique subjects", f"{v_xl['head'].replace('', pd.NA).dropna().nunique():,}")
+            elif "task_id" in v_xl.columns:
+                stat_cols[3].metric("Unique tasks", f"{v_xl['task_id'].nunique():,}")
+            else:
+                stat_cols[3].metric("Total rows", f"{len(df_xl):,}")
+
+            with d_col:
+                st.download_button(
+                    "Download CSV",
+                    v_xl.to_csv(index=False).encode("utf-8-sig"),
+                    file_name=dl_name,
+                    mime="text/csv",
+                    use_container_width=True,
+                )
+
+            st.dataframe(v_xl.head(1000), use_container_width=True, hide_index=True, height=380)
+            if len(v_xl) > 1000:
+                st.caption(f"Showing first 1,000 of {len(v_xl):,} rows. Use search or Download CSV for the full table.")
+        elif xl_choice == "Upload Excel / CSV":
+            st.caption("Upload any `.xlsx` or `.csv` file above to inspect its summary metrics and table inside the dashboard.")

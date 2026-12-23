@@ -107,7 +107,7 @@ def render_results_compact() -> None:
 
     c1, c2 = st.columns([1.2, 1.0], gap="medium")
     with c1:
-        met = st.segmented_control("Metrik", ["Exact (%)", "Contains (%)"], default="Exact (%)", key="rc_met") or "Exact (%)"
+        met = st.segmented_control("Metric", ["Exact (%)", "Contains (%)"], default="Exact (%)", key="rc_met") or "Exact (%)"
         df_c = pd.DataFrame(comp_rows)
         ch1 = (
             alt.Chart(df_c)
@@ -183,7 +183,7 @@ def render_results_compact() -> None:
             f1, f2 = st.columns(2)
             with f1:
                 codes = ["Errors (excluding OK)", "All", "OK"] + sorted(c for c in df_l["code"].unique() if c != "OK")
-                c_pick = st.selectbox("Kod", codes, key="rc_code")
+                c_pick = st.selectbox("Code", codes, key="rc_code")
             with f2:
                 rels = ["All"] + sorted(df_l["relation"].unique().tolist())
                 r_pick = st.selectbox("Relation", rels, key="rc_rel")

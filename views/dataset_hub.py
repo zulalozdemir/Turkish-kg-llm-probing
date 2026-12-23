@@ -76,12 +76,12 @@ def _build_entity_type_graph_df(df: pd.DataFrame, et_mode: str) -> pd.DataFrame:
         if et_mode == "Wikidata types":
             if wd_t:
                 return wd_t
-            return "LITERAL" if "LITERAL" in kind else (kg_t or "Belirsiz")
+            return "LITERAL" if "LITERAL" in kind else (kg_t or "Unspecified")
         if et_mode == "DBpedia types":
             if dbp_t:
                 return dbp_t
-            return "LITERAL" if "LITERAL" in kind else "Eşleşmedi"
-        return kg_t or "Belirsiz"
+            return "LITERAL" if "LITERAL" in kind else "Unmatched"
+        return kg_t or "Unspecified"
 
     def _extra_type(r: pd.Series, side: str) -> str:
         parts = []
@@ -124,12 +124,12 @@ def render_dataset_hub() -> None:
     df_kesin = load_kesin_kg()
     df_raw = load_raw_kg()
 
-    opt_sheet3 = f"Ana Veri · Sheet3 ({len(df_sheet3)})"
-    opt_wd_dbp = f"Relations · KG_WD_DBP ({len(df_wd_dbp)})"
-    opt_ent_tur = f"Entity Types · KG_Entity_Type ({len(df_ent_tur)})"
-    opt_v3 = f"Corrected KG v3 ({len(df_v3)})"
-    opt_kesin = f"Kesin KG ({len(df_kesin)})"
-    opt_raw = f"Ham Havuz ({len(df_raw)})"
+    opt_sheet3 = "Main Dataset"
+    opt_wd_dbp = "WD/DBP Relations"
+    opt_ent_tur = "WD/DBP Entity Types"
+    opt_v3 = "Corrected KG v3"
+    opt_kesin = "Verified KG"
+    opt_raw = "Raw Pool"
     opt_up = "Upload new dataset"
 
     c_sw, c_up = st.columns([3.0, 1.0])
@@ -170,7 +170,7 @@ def render_dataset_hub() -> None:
                 df_active = pd.read_csv(up)
             else:
                 xl = pd.ExcelFile(up)
-                sh = st.selectbox("Sayfa", xl.sheet_names, key="hub_up_sh")
+                sh = st.selectbox("Sheet", xl.sheet_names, key="hub_up_sh")
                 df_active = pd.read_excel(xl, sheet_name=sh)
             for col in df_active.columns:
                 df_active[col] = df_active[col].apply(temiz)
@@ -190,7 +190,7 @@ def render_dataset_hub() -> None:
     if source_kind == "wd_dbp":
         rel_mode = st.radio(
             "Relation display (KG_WD_DBP)",
-            ["Wikidata (TR)", "Wikidata (PID + TR)", "DBpedia", "Orijinal KG"],
+            ["Wikidata (TR)", "Wikidata (PID + TR)", "DBpedia", "Original KG"],
             horizontal=True,
             key="hub_wd_rel_mode",
         )
@@ -202,16 +202,16 @@ def render_dataset_hub() -> None:
         dbp_ok = int((df_active["dbpedia_check"] == "Doğrulandı").sum())
 
         m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Toplam Triple", f"{total_t}")
-        m2.metric("WD relation / PID", f"{wd_mapped}/{total_t} · {wd_uniq_pid} PID")
-        m3.metric("WD verified", f"%{wd_ok / total_t * 100:.1f} ({wd_ok})")
-        m4.metric("DBpedia verified", f"%{dbp_ok / total_t * 100:.1f} ({dbp_ok})")
+        m1.metric("Total Triples", f"{total_t:,}")
+        m2.metric("WD relation / PID", f"{wd_mapped}/{total_t} · {wd_uniq_pid} PIDs")
+        m3.metric("WD verified", f"{wd_ok / total_t * 100:.1f}% ({wd_ok})")
+        m4.metric("DBpedia verified", f"{dbp_ok / total_t * 100:.1f}% ({dbp_ok})")
 
         g1, g2, g3 = st.columns([1.2, 1.0, 1.1])
 
         with g1:
             if rel_mode == "DBpedia":
-                rel_series = df_active["dbpedia_property"].replace("", "(Eşleşmedi)")
+                rel_series = df_active["dbpedia_property"].replace("", "(Unmatched)")
             else:
                 rel_series = df_graph["relation"]
             rel_df = rel_series.value_counts().head(12).reset_index()
@@ -221,7 +221,7 @@ def render_dataset_hub() -> None:
                 alt.Chart(rel_df)
                 .mark_bar(color="#123C69", cornerRadiusEnd=4)
                 .encode(
-                    x=alt.X("Count:Q", title="Triple"),
+                    x=alt.X("Count:Q", title="Triples"),
                     y=alt.Y("Relation:N", sort="-x", title=""),
                     tooltip=["Relation", "Count", alt.Tooltip("Share (%):Q", format=".1f")],
                 )
@@ -230,26 +230,27 @@ def render_dataset_hub() -> None:
             st.altair_chart(ch_rel, use_container_width=True)
 
         with g2:
-            wd_vc = df_active["wd_check"].replace("", "Eşleşmedi").value_counts().reset_index()
+            status_en = {"Doğrulandı": "Verified", "Bulunamadı": "Not found", "Farklı değer": "Different value", "": "Unmatched"}
+            wd_vc = df_active["wd_check"].map(lambda x: status_en.get(x, x or "Unmatched")).value_counts().reset_index()
             wd_vc.columns = ["Status", "Count"]
-            wd_vc["Kaynak"] = "Wikidata"
-            dbp_vc = df_active["dbpedia_check"].replace("", "Eşleşmedi").value_counts().reset_index()
+            wd_vc["Source"] = "Wikidata"
+            dbp_vc = df_active["dbpedia_check"].map(lambda x: status_en.get(x, x or "Unmatched")).value_counts().reset_index()
             dbp_vc.columns = ["Status", "Count"]
-            dbp_vc["Kaynak"] = "DBpedia"
+            dbp_vc["Source"] = "DBpedia"
             chk_df = pd.concat([wd_vc, dbp_vc], ignore_index=True)
             ch_chk = (
                 alt.Chart(chk_df)
                 .mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4)
                 .encode(
-                    x=alt.X("Status:N", title="", sort=["Doğrulandı", "Bulunamadı", "Farklı değer", "Eşleşmedi"], axis=alt.Axis(labelAngle=-15)),
-                    y=alt.Y("Count:Q", title="Triple"),
+                    x=alt.X("Status:N", title="", sort=["Verified", "Not found", "Different value", "Unmatched"], axis=alt.Axis(labelAngle=-15)),
+                    y=alt.Y("Count:Q", title="Triples"),
                     color=alt.Color(
-                        "Kaynak:N",
+                        "Source:N",
                         scale=alt.Scale(domain=["Wikidata", "DBpedia"], range=["#123C69", "#D9822B"]),
                         legend=alt.Legend(orient="top", title=""),
                     ),
-                    xOffset="Kaynak:N",
-                    tooltip=["Kaynak", "Status", "Count"],
+                    xOffset="Source:N",
+                    tooltip=["Source", "Status", "Count"],
                 )
                 .properties(height=270, title="Verification status (WD vs DBpedia)")
             )
@@ -257,10 +258,10 @@ def render_dataset_hub() -> None:
 
         with g3:
             if rel_mode == "DBpedia":
-                sec_series = df_active["wd_property_tr"].replace("", "(Eşleşmedi)")
+                sec_series = df_active["wd_property_tr"].replace("", "(Unmatched)")
                 sec_title = "Wikidata Property (Top 10)"
             else:
-                sec_series = df_active["dbpedia_property"].replace("", "(Eşleşmedi)")
+                sec_series = df_active["dbpedia_property"].replace("", "(Unmatched)")
                 sec_title = "DBpedia Property (Top 10)"
             sec_df = sec_series.value_counts().head(10).reset_index()
             sec_df.columns = ["Property", "Count"]
@@ -269,7 +270,7 @@ def render_dataset_hub() -> None:
                 alt.Chart(sec_df)
                 .mark_bar(color="#2E7D6B", cornerRadiusEnd=4)
                 .encode(
-                    x=alt.X("Count:Q", title="Triple"),
+                    x=alt.X("Count:Q", title="Triples"),
                     y=alt.Y("Property:N", sort="-x", title=""),
                     tooltip=["Property", "Count", alt.Tooltip("Share (%):Q", format=".1f")],
                 )
@@ -290,10 +291,10 @@ def render_dataset_hub() -> None:
         wd_t = int((df_active["wd_tail_type_tr"] != "").sum())
         dbp_h = int((df_active["dbpedia_head_type_tr"] != "").sum())
         dbp_t = int((df_active["dbpedia_tail_type_tr"] != "").sum())
-        uniq_types = len(set(df_graph["head_type"].tolist() + df_graph["tail_type"].tolist()) - {"", "Belirsiz", "Eşleşmedi", "LITERAL"})
+        uniq_types = len(set(df_graph["head_type"].tolist() + df_graph["tail_type"].tolist()) - {"", "Unspecified", "Unmatched", "LITERAL"})
 
         m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Toplam Triple", f"{total_t}")
+        m1.metric("Total Triples", f"{total_t:,}")
         m2.metric("WD head / tail type", f"{wd_h} / {wd_t}")
         m3.metric("DBpedia head / tail type", f"{dbp_h} / {dbp_t}")
         m4.metric("Unique types (selected)", f"{uniq_types}")
@@ -301,14 +302,14 @@ def render_dataset_hub() -> None:
         g1, g2, g3 = st.columns([1.15, 1.05, 1.15])
 
         with g1:
-            ht_df = df_graph["head_type"].replace("", "Belirsiz").value_counts().head(12).reset_index()
+            ht_df = df_graph["head_type"].replace("", "Unspecified").value_counts().head(12).reset_index()
             ht_df.columns = ["Head type", "Count"]
             ht_df["Share (%)"] = (ht_df["Count"] / total_t * 100).round(1)
             ch_ht = (
                 alt.Chart(ht_df)
                 .mark_bar(color="#123C69", cornerRadiusEnd=4)
                 .encode(
-                    x=alt.X("Count:Q", title="Triple"),
+                    x=alt.X("Count:Q", title="Triples"),
                     y=alt.Y("Head type:N", sort="-x", title=""),
                     tooltip=["Head type", "Count", alt.Tooltip("Share (%):Q", format=".1f")],
                 )
@@ -317,7 +318,7 @@ def render_dataset_hub() -> None:
             st.altair_chart(ch_ht, use_container_width=True)
 
         with g2:
-            tt_df = df_graph["tail_type"].replace("", "Belirsiz").value_counts().head(12).reset_index()
+            tt_df = df_graph["tail_type"].replace("", "Unspecified").value_counts().head(12).reset_index()
             tt_df.columns = ["Tail type", "Count"]
             tt_df["Share (%)"] = (tt_df["Count"] / total_t * 100).round(1)
             ch_tt = (
@@ -341,7 +342,7 @@ def render_dataset_hub() -> None:
                 alt.Chart(p_df)
                 .mark_bar(color="#2E7D6B", cornerRadiusEnd=4)
                 .encode(
-                    x=alt.X("Count:Q", title="Triple"),
+                    x=alt.X("Count:Q", title="Triples"),
                     y=alt.Y("Type pair:N", sort="-x", title=""),
                     tooltip=["Type pair", "Count", alt.Tooltip("Share (%):Q", format=".1f")],
                 )
@@ -359,10 +360,10 @@ def render_dataset_hub() -> None:
         )
 
         m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Toplam Triple", f"{total_t:,}".replace(",", "."))
-        m2.metric("Unique relations", f"{uniq_rel:,}".replace(",", "."))
-        m3.metric("Unique entities", f"{uniq_ent:,}".replace(",", "."))
-        m4.metric("Entity / Literal", f"%{100 - lit_pct:.0f} / %{lit_pct:.0f}")
+        m1.metric("Total Triples", f"{total_t:,}")
+        m2.metric("Unique relations", f"{uniq_rel:,}")
+        m3.metric("Unique entities", f"{uniq_ent:,}")
+        m4.metric("Entity / Literal", f"{100 - lit_pct:.0f}% / {lit_pct:.0f}%")
 
         g1, g2, g3 = st.columns([1.2, 1.0, 1.1])
 
@@ -374,7 +375,7 @@ def render_dataset_hub() -> None:
                 alt.Chart(rel_df)
                 .mark_bar(color="#123C69", cornerRadiusEnd=4)
                 .encode(
-                    x=alt.X("Count:Q", title="Triple"),
+                    x=alt.X("Count:Q", title="Triples"),
                     y=alt.Y("Relation:N", sort="-x", title=""),
                     tooltip=["Relation", "Count", alt.Tooltip("Share (%):Q", format=".1f")],
                 )
@@ -384,7 +385,7 @@ def render_dataset_hub() -> None:
 
         with g2:
             if "tail_type" in df_active.columns:
-                tt_series = df_active["tail_type"].replace("", "Belirsiz").str.lower()
+                tt_series = df_active["tail_type"].replace("", "Unspecified").str.lower()
                 tt_df = tt_series.value_counts().head(10).reset_index()
                 tt_df.columns = ["Type", "Count"]
                 tt_df["Share (%)"] = (tt_df["Count"] / total_t * 100).round(1)
@@ -414,7 +415,7 @@ def render_dataset_hub() -> None:
                     alt.Chart(p_df)
                     .mark_bar(color="#2E7D6B", cornerRadiusEnd=4)
                     .encode(
-                        x=alt.X("Count:Q", title="Triple"),
+                        x=alt.X("Count:Q", title="Triples"),
                         y=alt.Y("Type pair:N", sort="-x", title=""),
                         tooltip=["Type pair", "Count", alt.Tooltip("Share (%):Q", format=".1f")],
                     )
@@ -427,13 +428,13 @@ def render_dataset_hub() -> None:
     # ==========================================================================
     tab_labels = ["Knowledge graph (vis.js)"]
     if source_kind == "wd_dbp":
-        tab_labels.append("KG_WD_DBP Tablosu")
+        tab_labels.append("WD/DBP Relations table")
     elif source_kind == "entity_tur":
-        tab_labels.append("KG_Entity_Type table")
+        tab_labels.append("Entity Types table")
     elif source_kind == "sheet3":
-        tab_labels.append("Ana Veri Tablosu (Sheet3)")
+        tab_labels.append("Main Dataset table")
     else:
-        tab_labels.append("Veri Tablosu")
+        tab_labels.append("Data table")
     tab_labels.append("Before → After table")
 
     t_kg, t_tbl, t_diff = st.tabs(tab_labels)
@@ -493,11 +494,11 @@ def render_dataset_hub() -> None:
                         "wd_pid": "WD PID",
                         "wd_property_tr": "WD relation (TR)",
                         "wd_direction": "Direction",
-                        "wd_check": "WD Durum",
+                        "wd_check": "WD Status",
                         "dbpedia_property": "DBpedia Property",
-                        "dbpedia_check": "DBP Durum",
+                        "dbpedia_check": "DBP Status",
                         "tail": "Tail",
-                        "mapping_note": "Not",
+                        "mapping_note": "Note",
                     }
                 ),
                 use_container_width=True,
@@ -583,9 +584,9 @@ def render_dataset_hub() -> None:
                         "raw_relation": "BEFORE · Relation",
                         "new_relation": "AFTER · Relation",
                         "raw_tail": "BEFORE · Tail",
-                        "new_tail": "SONRA · Tail",
+                        "new_tail": "AFTER · Tail",
                         "tail_feature": "tail_feature",
-                        "degisiklik_notu": "Not",
+                        "degisiklik_notu": "Note",
                     }
                 ),
                 use_container_width=True,

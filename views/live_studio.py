@@ -79,16 +79,16 @@ def render_live_studio(api_key: str) -> None:
             source_mode = st.segmented_control(
                 "Source",
                 [
+                    "Custom Triple",
                     "Demo Examples",
-                    "Main Data (Sheet3)",
+                    "Main Dataset",
                     "WD/DBP Relations",
                     "WD/DBP Types",
                     "Verified KG",
-                    "Custom Triple",
                 ],
-                default="Demo Examples",
+                default="Custom Triple",
                 key="studio_src",
-            ) or "Demo Examples"
+            ) or "Custom Triple"
 
         with r1_c2:
             complexity = st.segmented_control(
@@ -136,13 +136,13 @@ def render_live_studio(api_key: str) -> None:
             )
             for lbl in picked_labels:
                 selected_triples.append(pool[labels.index(lbl)])
-        elif source_mode == "Main Data (Sheet3)":
+        elif source_mode == "Main Dataset":
             s3_labels = [
                 f"{r['task_id']} | {r['head']} — {r['relation']} → {r['tail']}"
                 for _, r in df_sheet3.iterrows()
             ]
             picked_s3 = st.multiselect(
-                "Main data · Sheet3 triples (222)",
+                "Main dataset · Select example(s)",
                 s3_labels,
                 default=s3_labels[:3],
                 max_selections=12,
@@ -153,7 +153,7 @@ def render_live_studio(api_key: str) -> None:
                 selected_triples.append(
                     {
                         "id": r["task_id"],
-                        "complexity": "Sheet3",
+                        "complexity": "Main",
                         "head": r["head"],
                         "head_type": r["head_type"],
                         "relation": r["relation"],
@@ -187,7 +187,7 @@ def render_live_studio(api_key: str) -> None:
                 wd_labels.append(f"{r['task_id']} | {r['head']} — [{tag}] → {r['tail']}")
 
             picked_wd = st.multiselect(
-                "KG_WD_DBP triples (222)",
+                "WD/DBP Relations · Select example(s)",
                 wd_labels,
                 default=wd_labels[:3],
                 max_selections=12,
@@ -240,7 +240,7 @@ def render_live_studio(api_key: str) -> None:
                 et_labels.append(f"{r['task_id']} | {r['head']} ({ht or '-'}) — {r['relation']} → {r['tail']} ({tt or '-'})")
 
             picked_et = st.multiselect(
-                "KG_Entity_Type triples (222)",
+                "WD/DBP Types · Select example(s)",
                 et_labels,
                 default=et_labels[:3],
                 max_selections=12,
@@ -298,40 +298,45 @@ def render_live_studio(api_key: str) -> None:
                     }
                 )
         else:
-            ec1, ec2, ec3, ec4 = st.columns(4)
+            ec1, ec2, ec3 = st.columns(3)
             with ec1:
-                ch = st.text_input("Head", value="Orhan Pamuk", key="c_h")
-                cht = st.text_input("Head Type", value="yazar", key="c_ht")
+                ch = st.text_input("Head (Subject)", value="Muhittin Gökmen", key="c_h")
+                cht = st.text_input(
+                    "Head Type (optional)",
+                    value="",
+                    placeholder="optional, e.g. akademisyen",
+                    key="c_ht",
+                    help="Optional — leave blank to probe without any entity type. Only sent to the model if Wikidata Advisor → Head type is enabled.",
+                )
             with ec2:
                 cr = st.text_input(
-                    "Relation",
-                    value="eser yayımlamak",
-                    placeholder="e.g. doğum yeri",
+                    "Relation (type your own)",
+                    value="çalıştığı kurum",
+                    placeholder="e.g. çalıştığı kurum, pozisyon, doğum yeri",
                     key="c_r_free",
-                    help="Type any relation. If it matches a relation with a ready-made Turkish question template "
-                         "(e.g. 'eser yayımlamak'), that template is used; otherwise a generic question is built: "
-                         "\"X ögesinin '<relation>' ilişkisindeki hedef nedir?\"",
+                    help="Type any relation freely. Known Turkish relations use their template; any custom relation builds a natural Turkish question.",
                 ).strip() or "ilişki"
-                ct = st.text_input("Tail (expected)", value="Kar", key="c_t")
+                ct = st.text_input(
+                    "Expected Answer (Tail)",
+                    value="MEF Üniversitesi",
+                    placeholder="optional expected answer",
+                    key="c_t",
+                    help="Used only to score the model's response. Never sent to the model.",
+                )
             with ec3:
-                ctl = st.text_input("Tail Label", value="Kar", key="c_tl")
-                ctt = st.text_input("Tail Type", value="roman", key="c_tt", help="For your notes only. Never sent to the model.")
-            with ec4:
                 ctf = st.text_input(
-                    "Context (tail_features)",
+                    "Context (optional)",
                     value="",
-                    placeholder="e.g. 2010 census, within city limits",
+                    placeholder="optional, e.g. 2010 census",
                     key="c_tf",
-                    help="Optional. Extra detail that makes the question unambiguous. Added to the prompt as "
-                         "\"(Bağlam: ...)\". Skipped if it contains the expected answer. Used only if Wikidata Advisor is on and '+ Context' is ticked.",
+                    help="Optional extra context. Used only if Wikidata Advisor → '+ Context' is enabled.",
                 )
                 cwd = st.text_input(
-                    "Wikidata definition",
+                    "Wikidata definition (optional)",
                     value="",
-                    placeholder="e.g. place where a person was born",
+                    placeholder="optional relation description",
                     key="c_wd",
-                    help="Optional. A short description of the relation. Used only if Wikidata Advisor is on and '+ Definition' is ticked. "
-                         "If empty, the built-in definition of the relation is used (when one exists).",
+                    help="Optional short description of the relation. Used only if Wikidata Advisor → '+ Definition' is enabled.",
                 )
             selected_triples = [
                 {
@@ -341,10 +346,23 @@ def render_live_studio(api_key: str) -> None:
                     "head_type": cht,
                     "relation": cr,
                     "tail": ct,
-                    "tail_label": ctl,
-                    "tail_type": ctt,
+                    "tail_label": ct,
+                    "tail_type": "",
                     "tail_features": ctf,
                     "wikidata_definition": cwd,
+                    "demo_cache": {
+                        "human_base": "İstanbul Teknik Üniversitesi",
+                        "human_wikidata": "İstanbul Teknik Üniversitesi",
+                        "llm_advisor": "MEF Üniversitesi",
+                        "no_relation": "İstanbul Teknik Üniversitesi",
+                        "top5": [
+                            "İstanbul Teknik Üniversitesi",
+                            "MEF Üniversitesi",
+                            "Boğaziçi Üniversitesi",
+                            "Orta Doğu Teknik Üniversitesi",
+                            "Yıldız Teknik Üniversitesi",
+                        ],
+                    },
                 }
             ]
 
@@ -396,7 +414,7 @@ def render_live_studio(api_key: str) -> None:
 
         with t3:
             remove_rel = st.toggle("Remove relation (ablation)", value=False, key="studio_norel")
-            top5_on = st.toggle("Top-5 candidate mode", value=False, key="studio_top5")
+            top5_on = st.toggle("Top-5 candidate mode", value=True, key="studio_top5")
             top_k = 5 if top5_on else 1
 
         with t4:
@@ -407,8 +425,9 @@ def render_live_studio(api_key: str) -> None:
             st.markdown(f"<div class='strat-pill'>{strategy_tag}</div>", unsafe_allow_html=True)
 
     # ==========================================================================
-    # 2. LIVE PROMPT PREVIEW + ACTION BAR
+    # 2. LIVE PROMPT PREVIEW (WITH OPTIONAL MANUAL EDIT) + ACTION BAR
     # ==========================================================================
+    manual_prompt_override = ""
     if selected_triples:
         preview_t = selected_triples[0]
         if prompt_mode == "LLM Advisor":
@@ -428,15 +447,42 @@ def render_live_studio(api_key: str) -> None:
             )
             preview_text = comp_prev["prompt"]
 
-        st.markdown(
-            f"""
-            <div class="live-preview">
-                <span class="lp-tag">LIVE PROMPT · {preview_t['head']}</span>
-                <span class="lp-text">{preview_text.replace(chr(10), "<br>")}</span>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
+        # Keep manual prompt editor synced whenever auto-generated prompt changes
+        if st.session_state.get("studio_last_auto_prompt") != preview_text:
+            st.session_state["studio_last_auto_prompt"] = preview_text
+            if prompt_mode != "LLM Advisor":
+                st.session_state["studio_manual_prompt_txt"] = preview_text
+
+        lp_col, ed_col = st.columns([4.2, 1.0])
+        with ed_col:
+            edit_manual = st.toggle(
+                "Edit prompt manually",
+                value=False,
+                key="studio_manual_prompt_on",
+                help="Turn on to freely edit the exact Turkish question sent to the model (e.g. 'Muhittin Gökmen'in çalıştığı kurum neresidir?').",
+            )
+        if edit_manual:
+            manual_prompt_override = st.text_area(
+                "Manual prompt (sent directly to selected model(s))",
+                height=86,
+                key="studio_manual_prompt_txt",
+            ).strip()
+            shown_tag = f"MANUAL PROMPT · {preview_t['head']}"
+            shown_text = manual_prompt_override or preview_text
+        else:
+            shown_tag = f"LIVE PROMPT · {preview_t['head']}"
+            shown_text = preview_text
+
+        with lp_col:
+            st.markdown(
+                f"""
+                <div class="live-preview">
+                    <span class="lp-tag">{shown_tag}</span>
+                    <span class="lp-text">{shown_text.replace(chr(10), "<br>")}</span>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
 
     a1, a2, a3 = st.columns([1.4, 1.4, 0.8])
     with a1:
@@ -475,7 +521,11 @@ def render_live_studio(api_key: str) -> None:
             for tr in selected_triples:
                 valid_targets = hedef_varyantlari([tr.get("tail", ""), tr.get("tail_label", "")], include_v2_rules=True)
                 for m_name in selected_models:
-                    if prompt_mode == "LLM Advisor":
+                    if manual_prompt_override:
+                        prompt_text = manual_prompt_override
+                        sys_prompt = compose_prompt(tr, top_k=top_k)["system_prompt"]
+                        adv_lat = 0.0
+                    elif prompt_mode == "LLM Advisor":
                         adv_q, adv_lat = generate_llm_advisor_prompt(
                             tr,
                             api_key="" if is_sim else api_key,
@@ -620,8 +670,8 @@ def render_live_studio(api_key: str) -> None:
 
     # KPI Ticker Strip
     k1, k2, k3, k4, k5 = st.columns(5)
-    k1.metric("Exact Match", f"%{cur_exact}", delta=delta_ex)
-    k2.metric("Contains / Top-K", f"%{cur_topk if df_res['top_k'].max() > 1 else cur_contains}", delta=delta_co)
+    k1.metric("Exact Match", f"{cur_exact}%", delta=delta_ex)
+    k2.metric("Contains / Top-K", f"{cur_topk if df_res['top_k'].max() > 1 else cur_contains}%", delta=delta_co)
     k3.metric("Correct / Total", f"{int(df_res['exact_match'].sum())} / {len(df_res)}")
     k4.metric("Wrong / Unmatched", f"{cur_fails}", delta=f"-{cur_fails}" if cur_fails else "0", delta_color="inverse")
     k5.metric("Avg. latency", f"{avg_lat} s")
