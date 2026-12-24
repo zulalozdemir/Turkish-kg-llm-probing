@@ -72,8 +72,9 @@ _CSS = """
 .rl-types{font-size:.86rem;color:#2C4C6B;margin-top:8px;padding-top:8px;border-top:1px dashed #B7D5EE}
 
 .st-key-rl_prompts{
-  background:#FBF4E8;border:1px solid #EBD8BE;border-radius:12px;padding:12px 16px 6px 16px;margin:8px 0 14px 0;
+  background:#FBF4E8;border:1px solid #EBD8BE;border-radius:12px;padding:14px 18px 26px 18px;margin:8px 0 18px 0;
 }
+.st-key-rl_prompts .rl-card{margin-bottom:0;height:auto}
 .rl-band-hdr{
   font-size:.82rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#8A5618;margin:0 0 8px 2px;
 }
@@ -171,11 +172,11 @@ def _prompt_html(task_id: str, yontem: str, kaynak: str, stil: str = "f4_cevap_t
 
 
 def _cevap_html(
-    kayit,
-    renk,
-    task_id: str,
-    shared_map: Dict[str, int] | None = None,
-    n_models: int = 1,
+        kayit,
+        renk,
+        task_id: str,
+        shared_map: Dict[str, int] | None = None,
+        n_models: int = 1,
 ) -> str:
     """Top-5 list with explicit Top-5 header, ✓/✗ per item, and shared-answer highlight."""
     if kayit is None:
@@ -214,10 +215,10 @@ def _cevap_html(
 
 
 def _render_common_answers_tab(
-    Ri,
-    task_id: str,
-    yontem: str,
-    modeller: List[str],
+        Ri,
+        task_id: str,
+        yontem: str,
+        modeller: List[str],
 ) -> None:
     """Comparative view of answers shared across selected models (consensus + pairwise overlap)."""
     if len(modeller) < 2:
@@ -414,6 +415,7 @@ def render_experiment_replay():
                     govde += "<div class='rl-note'>No type in this source for this row; the question is identical to the baseline.</div>"
                 govde += _prompt_html(task_id, yontem, kaynak)
                 st.markdown(_kart(baslik, govde, KAYNAK_RENK[kaynak]), unsafe_allow_html=True)
+        st.markdown("<div style='height:18px'></div>", unsafe_allow_html=True)  # breathing room under the cards
 
     # ---- results tabs: Model Top-5 Answers vs Common Answers Comparison ----------
     tab_top5, tab_common = st.tabs(["Model Top-5 Answers", "Common Answers (Model Comparison)"])
