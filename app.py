@@ -104,17 +104,18 @@ with st.sidebar:
         unsafe_allow_html=True,
     )
 
-    page = st.radio(
-        "Explore",
-        [
-            "Replay Lab",
-            "Results Dashboard",
-            "Live Probing Studio",
-            "Dataset & Graph Explorer",
-            "Saved Runs",
-        ],
-        index=0,
-    )
+    PAGES = [
+        "Replay Lab",
+        "Results Dashboard",
+        "Live Probing Studio",
+        "Dataset & Graph Explorer",
+        "Saved Runs",
+    ]
+    # Remember the current page in the URL (?page=...) so a browser refresh stays on the same page.
+    _slug = lambda name: name.lower().replace(" & ", "-").replace(" ", "-")
+    _from_url = {_slug(n): i for i, n in enumerate(PAGES)}.get(str(st.query_params.get("page", "")), 0)
+    page = st.radio("Explore", PAGES, index=_from_url, key="nav_page")
+    st.query_params["page"] = _slug(page)
 
     st.markdown("---")
     env_key = os.environ.get("OPENROUTER_API_KEY", "")
@@ -124,7 +125,7 @@ with st.sidebar:
         except Exception:
             env_key = ""
     api_key = st.text_input(
-        "OpenRouter API Key",
+        "API Key",
         value=st.session_state.get("or_api_key", env_key),
         type="password",
         placeholder="sk-or-v1-...",

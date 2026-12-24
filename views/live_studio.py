@@ -103,7 +103,7 @@ def render_live_studio(api_key: str) -> None:
             selected_models = st.multiselect(
                 "Model(s)",
                 PRESET_MODELS,
-                default=[PRESET_MODELS[0]],
+                default=["deepseek/deepseek-v4.1-flash"] if "deepseek/deepseek-v4.1-flash" in PRESET_MODELS else [PRESET_MODELS[0]],
                 key="studio_models",
             )
             custom_model = st.text_input(
