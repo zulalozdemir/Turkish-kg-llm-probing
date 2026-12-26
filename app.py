@@ -148,7 +148,6 @@ st.markdown(CUSTOM_CSS.replace("/*FONTS*/", font_face_css()), unsafe_allow_html=
 from views.dataset_hub import render_dataset_hub
 from views.experiment_replay import render_experiment_replay
 from views.experiment_results import render_experiment_results
-from views.live_studio import render_live_studio
 from views.results_compact import render_results_compact
 
 with st.sidebar:
@@ -167,7 +166,6 @@ with st.sidebar:
     PAGES = [
         "Replay Lab",
         "Results Dashboard",
-        "Live Probing Studio",
         "Dataset & Graph Explorer",
         "Saved Runs",
     ]
@@ -179,58 +177,12 @@ with st.sidebar:
     page = st.radio("Explore", PAGES, key="nav_page")
     st.query_params["page"] = _slug(page)
 
-    st.markdown("---")
-    env_key = os.environ.get("OPENROUTER_API_KEY", "")
-    if not env_key:
-        try:
-            env_key = str(st.secrets.get("OPENROUTER_API_KEY", ""))
-        except Exception:
-            env_key = ""
-    # Keep the API key across browser refreshes (until the app process stops).
-    # The key itself lives only in server memory; the browser holds just a random session id in a cookie
-    # (not in the URL, so shared links never carry it, and never in the repo).
-    import secrets
-    import streamlit.components.v1 as _components
-
-    @st.cache_resource
-    def _key_store() -> dict:
-        return {}
-
-    store = _key_store()
-    sid = st.session_state.get("kgp_sid")
-    if not sid:
-        try:
-            sid = st.context.cookies.get("kgp_sid")
-        except Exception:
-            sid = None
-        if not sid:
-            sid = secrets.token_urlsafe(24)
-            _components.html(
-                f"<script>try{{window.parent.document.cookie='kgp_sid={sid}; path=/; SameSite=Strict';}}catch(e){{}}</script>",
-                height=0,
-            )
-        st.session_state["kgp_sid"] = sid
-
-    api_key = st.text_input(
-        "API Key",
-        value=st.session_state.get("or_api_key", store.get(sid, env_key)),
-        type="password",
-        placeholder="sk-or-v1-...",
-        help="Kept in server memory only, so it survives a page refresh until the app is stopped. Never written to disk or the URL.",
-    )
-    st.session_state["or_api_key"] = api_key
-    if api_key and api_key != env_key:
-        store[sid] = api_key
-    else:
-        store.pop(sid, None)
-
 if page == "Replay Lab":
     render_experiment_replay()
 elif page == "Results Dashboard":
     render_experiment_results()
-elif page == "Live Probing Studio":
-    render_live_studio(api_key=api_key)
 elif page == "Dataset & Graph Explorer":
     render_dataset_hub()
 else:
     render_results_compact()
+
