@@ -120,14 +120,12 @@ def render_dataset_hub() -> None:
     df_sheet3 = load_main_kg_sheet3()
     df_wd_dbp = load_wd_dbp_relations_kg()
     df_ent_tur = load_entity_types_kg()
-    df_v3, _ = load_corrected_v3_kg()
     df_kesin = load_kesin_kg()
     df_raw = load_raw_kg()
 
     opt_sheet3 = "Main Dataset"
     opt_wd_dbp = "WD/DBP Relations"
     opt_ent_tur = "WD/DBP Entity Types"
-    opt_v3 = "Corrected KG v3"
     opt_kesin = "Verified KG"
     opt_raw = "Raw Pool"
     opt_up = "Upload new dataset"
@@ -137,7 +135,7 @@ def render_dataset_hub() -> None:
         ds_pick = (
                 st.segmented_control(
                     "Select data source",
-                    [opt_raw, opt_sheet3, opt_wd_dbp, opt_ent_tur, opt_v3, opt_kesin, opt_up],
+                    [opt_raw, opt_sheet3, opt_wd_dbp, opt_ent_tur, opt_kesin, opt_up],
                     default=opt_raw,
                     key="hub_ds_pick",
                 )
@@ -156,8 +154,6 @@ def render_dataset_hub() -> None:
     elif ds_pick == opt_ent_tur:
         source_kind = "entity_tur"
         df_active = df_ent_tur
-    elif ds_pick == opt_v3:
-        df_active = df_v3
     elif ds_pick == opt_kesin:
         df_active = df_kesin
     elif ds_pick == opt_raw:

@@ -1,29 +1,23 @@
 {
- "aciklama": "Hand-picked (cherry-picked) examples: the goal is to show the effect and its limit; for the average effect see the Results Dashboard page.",
- "ornekler": [
-  {
-   "task_id": "TASK_029",
-   "yontem": "m1",
-   "rol": "Type hint helps (most striking)",
-   "not": "Gemma 3 27B answers 'Marvel Comics' at baseline; after adding '(video oyunu)' (video game) it correctly answers 'Mojang Studios'. No change for Qwen 27B."
-  },
-  {
-   "task_id": "TASK_153",
-   "yontem": "m1",
-   "rol": "Type hint helps (several models)",
-   "not": "NGC 690 (galaxy), constellation Cetus: at baseline none of the 6 models has it in the top 5; with the Wikidata type 3 models get it right (including DeepSeek Pro and Qwen 27B). Gemma 27B still does not know it."
-  },
-  {
-   "task_id": "TASK_004",
-   "yontem": "m1",
-   "rol": "Limit: a type does not help on a person question",
-   "not": "Adding '(insan)' (human) adds no information; DeepSeek Pro returns the right answer at rank 2 both at baseline and with the type."
-  },
-  {
-   "task_id": "TASK_167",
-   "yontem": "m1",
-   "rol": "Limit: the type does not help (optional)",
-   "not": "Same result in both conditions."
-  }
- ]
+  "aciklama": "Hand-picked examples from the recorded experiment: one fact every model knows, one that only some models know, and one that no model gets right. For the average effect see the Results Dashboard page.",
+  "ornekler": [
+    {
+      "task_id": "TASK_185",
+      "yontem": "m1",
+      "rol": "Well known: every model is correct",
+      "not": "All 6 models answer 'Utah' with all three methods and in every condition. An easy, well-known fact."
+    },
+    {
+      "task_id": "TASK_085",
+      "yontem": "m1",
+      "rol": "Mixed: some models know it, some do not",
+      "not": "Cloze: DeepSeek V4 Pro, DeepSeek V4.1 Flash, Gemma 3 12B and Qwen 3.5 9B answer 'Oklahoma'; Gemma 3 27B ('Texas') and Qwen 3.5 27B ('New York') do not. The smaller Gemma knows it and the larger one does not, so a bigger model is not automatically better. Adding the type changes nothing (person question)."
+    },
+    {
+      "task_id": "TASK_079",
+      "yontem": "m4",
+      "rol": "Unknown: no model gets it",
+      "not": "No model is correct with any method or condition, not even in the top 5. The answer is a little-known person, so the models name famous ones instead: Gemma 3 27B 'David Mumford', Gemma 3 12B 'Ennio Morricone', Qwen 3.5 27B and DeepSeek V4.1 Flash 'John Williams', Qwen 3.5 9B 'John Lasseter'. Fluent and confident, but not real knowledge."
+    }
+  ]
 }
