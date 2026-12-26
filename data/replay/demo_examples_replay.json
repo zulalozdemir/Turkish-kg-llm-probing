@@ -2,22 +2,22 @@
   "aciklama": "Hand-picked examples from the recorded experiment: one fact every model knows, one that only some models know, and one that no model gets right. For the average effect see the Results Dashboard page.",
   "ornekler": [
     {
-      "task_id": "TASK_185",
+      "task_id": "TASK_064",
       "yontem": "m1",
       "rol": "Well known: every model is correct",
-      "not": "All 6 models answer 'Utah' with all three methods and in every condition. An easy, well-known fact."
+      "not": "All 6 models answer 'Apple' with all three methods and in every condition. An easy, well-known fact."
     },
     {
-      "task_id": "TASK_085",
+      "task_id": "TASK_018",
       "yontem": "m1",
-      "rol": "Mixed: some models know it, some do not",
-      "not": "Cloze: DeepSeek V4 Pro, DeepSeek V4.1 Flash, Gemma 3 12B and Qwen 3.5 9B answer 'Oklahoma'; Gemma 3 27B ('Texas') and Qwen 3.5 27B ('New York') do not. The smaller Gemma knows it and the larger one does not, so a bigger model is not automatically better. Adding the type changes nothing (person question)."
+      "rol": "Mixed: only some models know it",
+      "not": "Only DeepSeek V4 Pro answers 'İstanbul Üniversitesi Hukuk Fakültesi' (in every method and condition). The other five name other schools: Ankara Üniversitesi, Darülfünun, İstanbul Teknik Üniversitesi, İstanbul Devlet Güzel Sanatlar Akademisi. Plausible, but wrong."
     },
     {
       "task_id": "TASK_079",
-      "yontem": "m4",
+      "yontem": "m1",
       "rol": "Unknown: no model gets it",
-      "not": "No model is correct with any method or condition, not even in the top 5. The answer is a little-known person, so the models name famous ones instead: Gemma 3 27B 'David Mumford', Gemma 3 12B 'Ennio Morricone', Qwen 3.5 27B and DeepSeek V4.1 Flash 'John Williams', Qwen 3.5 9B 'John Lasseter'. Fluent and confident, but not real knowledge."
+      "not": "No model is correct with any method or condition, not even in the top 5. The answer is a little-known person, so the models name film composers instead: Gemma 3 27B 'David Mumford', Gemma 3 12B and DeepSeek V4.1 Flash 'Jerry Goldsmith', Qwen 3.5 27B 'John Corigliano', Qwen 3.5 9B 'John Paesano' (the subject himself), DeepSeek V4 Pro 'Hans Zimmer'. Fluent and confident, but not real knowledge."
     }
   ]
 }

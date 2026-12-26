@@ -29,7 +29,7 @@ from core.experiment_prompts import (
 
 REPLAY = Path(__file__).resolve().parent.parent / "data" / "replay"
 MODEL_SIRASI = ["DeepSeek V4 Pro", "DeepSeek V4.1 Flash", "Qwen 3.5 27B", "Qwen 3.5 9B", "Gemma 3 27B", "Gemma 3 12B"]
-VARSAYILAN_MODELLER = ["DeepSeek V4.1 Flash", "Gemma 3 12B", "Qwen 3.5 27B"]
+VARSAYILAN_MODELLER = ["DeepSeek V4 Pro", "Gemma 3 12B", "Qwen 3.5 9B"]
 KOSUL_SUTUN = [
     ("B0", "yok", "Baseline (no type)"),
     ("T1_wd", "wikidata", "+ Wikidata head type"),
