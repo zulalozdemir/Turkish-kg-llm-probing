@@ -249,59 +249,59 @@ def _etki_grafigi(ozet, metrik: str, kosullar):
     return (ch + yildiz + sifir).properties(height=330)
 
 
-def render_experiment_results():
-    ozet = _ozet()
-    st.markdown(_CSS, unsafe_allow_html=True)
-    st.title("Results Dashboard")
-    st.markdown(
-        "<div class='rs-hero'><div class='t'><b>Question:</b> does adding the type of the subject entity to the question help a model recall the answer? "
-        "Below: the headline result (differences from the baseline, all six models pooled), then the details.</div></div>",
-        unsafe_allow_html=True,
-    )
-    st.markdown(_tiles(ozet), unsafe_allow_html=True)
+# ---- Table colouring (Project Excel tables): colour by column role -------------------------------
+_TINT = {
+    "subject": ("#E6EEF7", "#123C69", "600"),   # head / subject columns: light blue
+    "relation": ("#FCEBD7", "#8A4A12", "500"),  # relation columns: light amber
+    "answer": ("#E3F1E9", "#1F5C3F", "600"),    # tail / answer columns: light green
+    "meta": ("#EFE8DA", "#3B3526", "600"),      # model / condition / method: sand
+    "type": ("#EEE8F6", "#4A3A78", "500"),      # entity-type columns: light lavender
+}
 
-    # ---------------- 1. üç yöntem ----------------
-    _band("rs-b1", "1) Baseline, parenthesis and answer type", "34 rows · 2 models")
-    with st.container(key="rs_c1"):
-        metrik = st.radio("Metric", ["top1", "top5"], format_func=lambda m: "Top-1" if m == "top1" else "Top-5", horizontal=True, key="m_stil")
-        st.altair_chart(_stil_grafigi(ozet, metrik), use_container_width=True)
-    _not(
-        "On the <b>34 rows (102 questions)</b> whose relation name carries extra information (inverse direction, year, country, etc.), with two models. "
-        "Error bars are row-level bootstrap 95% confidence intervals; the sample is small, so the intervals are wide and "
-        "differences between the methods are not settled by this data. Baseline is the lowest in both models."
-    )
 
-    # ---------------- 2. head türü ----------------
-    _band("rs-b2", "2) Adding the head (subject) type to the question", "6 models · full benchmark")
-    with st.container(key="rs_c2"):
-        c1, c2 = st.columns([1, 2])
-        metrik2 = c1.radio("Metric", ["top1", "top5"], format_func=lambda m: "Top-1" if m == "top1" else "Top-5", horizontal=True, key="m_tur")
-        gurultu = c2.checkbox("Also show the noise condition (same question asked a second time)", value=True)
-        kosullar = ["T1_wd", "T2_dbp"] + (["B2"] if gurultu else [])
-        st.altair_chart(_etki_grafigi(ozet, metrik2, kosullar), use_container_width=True)
-    _not(
-        "Each bar is the percentage-point difference from the baseline on the same questions. A <b>*</b> above a bar means entity-level p&lt;0.05. "
-        "Noise bars show the random difference obtained by asking the same question again; the type effect should be above that."
-    )
+def _kolon_rolu(ad: str):
+    a = str(ad).lower()
+    if a.endswith("_correct") or a in ("correct", "is_correct"):
+        return "correct"
+    if a in ("model", "kosul", "yontem", "task_id", "condition", "method"):
+        return "meta"
+    if a.startswith("head_tur") or "type" in a or a.endswith("_tur"):
+        return "type"
+    if a.startswith("head") or a in ("subject", "page_title", "entity", "head_label"):
+        return "subject"
+    if "relation" in a or "iliski" in a or a.startswith(("wd_", "dbp_", "dbpedia")):
+        return "relation"
+    if a.startswith("tail") or a in ("hedef", "answer", "gold") or "prediction" in a or a.startswith("top5"):
+        return "answer"
+    return None
 
-    _band("rs-b3", "All six models pooled")
-    st.markdown(_havuz_tablosu(ozet), unsafe_allow_html=True)
-    _not("The unit is the subject (entity); sign-flip permutation test with 40,000 permutations. The Bonferroni threshold (4 comparisons) is 0.0125: only the Wikidata type passes it. The pooled analysis was added post hoc.")
 
-    with st.expander("Per-model detail table"):
-        st.markdown(_model_tablosu(ozet), unsafe_allow_html=True)
-        st.caption("Green rows: entity-level p<0.05 in Top-1 or Top-5. Values are accuracy in %; Δ is the difference in percentage points.")
+def _renklendir(df: pd.DataFrame):
+    """Return a pandas Styler with column-role colours; falls back to the plain frame on any problem."""
+    try:
+        def _kolon_css(col: pd.Series):
+            rol = _kolon_rolu(col.name)
+            if rol == "correct":
+                return [
+                    "background-color:#CFE8D8;color:#1F5C3F;font-weight:700;text-align:center" if str(v) in ("1", "1.0", "True")
+                    else "background-color:#F6D9D3;color:#9B2C1D;text-align:center" if str(v) in ("0", "0.0", "False")
+                    else ""
+                    for v in col
+                ]
+            if rol in _TINT:
+                bg, fg, w = _TINT[rol]
+                return [f"background-color:{bg};color:{fg};font-weight:{w}"] * len(col)
+            return [""] * len(col)
 
-    with st.expander("Person questions vs. others (post hoc, exploratory split)"):
-        st.markdown(_kisi_tablosu(), unsafe_allow_html=True)
-        st.caption(
-            "For questions whose head type is 'insan' (human), adding the type has almost no effect; for the other questions it is clear. "
-            "This split was made after the experiment was designed and is confounded with relation type (person questions ask different relations); "
-            "read it as an interesting pattern, not a firm result."
-        )
+        return df.style.apply(_kolon_css, axis=0)
+    except Exception:
+        return df
 
-    # ---------------- 3. Excel tables & datasets in Dashboard ----------------
-    _band("rs-b4", "3) Project Excel Tables & Experiment Data", "inspect, filter & preview new spreadsheets")
+
+
+def _excel_tables_section():
+    """Project Excel tables & experiment data viewer (shown at the top of the dashboard)."""
+    _band("rs-b4", "1) Project Excel Tables & Experiment Data", "inspect, filter & preview new spreadsheets")
     with st.container(key="rs_c3"):
         xl_choice = st.segmented_control(
             "Spreadsheet",
@@ -406,8 +406,61 @@ def render_experiment_results():
                     use_container_width=True,
                 )
 
-            st.dataframe(v_xl.head(1000), use_container_width=True, hide_index=True, height=380)
+            st.dataframe(_renklendir(v_xl.head(1000)), use_container_width=True, hide_index=True, height=380)
             if len(v_xl) > 1000:
                 st.caption(f"Showing first 1,000 of {len(v_xl):,} rows. Use search or Download CSV for the full table.")
         elif xl_choice == "Upload Excel / CSV":
             st.caption("Upload any `.xlsx` or `.csv` file above to inspect its summary metrics and table inside the dashboard.")
+
+
+def render_experiment_results():
+    ozet = _ozet()
+    st.markdown(_CSS, unsafe_allow_html=True)
+    st.title("Results Dashboard")
+    _excel_tables_section()
+    st.markdown(
+        "<div class='rs-hero'><div class='t'><b>Question:</b> does adding the type of the subject entity to the question help a model recall the answer? "
+        "Below: the headline result (differences from the baseline, all six models pooled), then the details.</div></div>",
+        unsafe_allow_html=True,
+    )
+    st.markdown(_tiles(ozet), unsafe_allow_html=True)
+
+    # ---------------- 1. üç yöntem ----------------
+    _band("rs-b1", "2) Baseline, parenthesis and answer type", "34 rows · 2 models")
+    with st.container(key="rs_c1"):
+        metrik = st.radio("Metric", ["top1", "top5"], format_func=lambda m: "Top-1" if m == "top1" else "Top-5", horizontal=True, key="m_stil")
+        st.altair_chart(_stil_grafigi(ozet, metrik), use_container_width=True)
+    _not(
+        "On the <b>34 rows (102 questions)</b> whose relation name carries extra information (inverse direction, year, country, etc.), with two models. "
+        "Error bars are row-level bootstrap 95% confidence intervals; the sample is small, so the intervals are wide and "
+        "differences between the methods are not settled by this data. Baseline is the lowest in both models."
+    )
+
+    # ---------------- 2. head türü ----------------
+    _band("rs-b2", "3) Adding the head (subject) type to the question", "6 models · full benchmark")
+    with st.container(key="rs_c2"):
+        c1, c2 = st.columns([1, 2])
+        metrik2 = c1.radio("Metric", ["top1", "top5"], format_func=lambda m: "Top-1" if m == "top1" else "Top-5", horizontal=True, key="m_tur")
+        gurultu = c2.checkbox("Also show the noise condition (same question asked a second time)", value=True)
+        kosullar = ["T1_wd", "T2_dbp"] + (["B2"] if gurultu else [])
+        st.altair_chart(_etki_grafigi(ozet, metrik2, kosullar), use_container_width=True)
+    _not(
+        "Each bar is the percentage-point difference from the baseline on the same questions. A <b>*</b> above a bar means entity-level p&lt;0.05. "
+        "Noise bars show the random difference obtained by asking the same question again; the type effect should be above that."
+    )
+
+    _band("rs-b3", "All six models pooled")
+    st.markdown(_havuz_tablosu(ozet), unsafe_allow_html=True)
+    _not("The unit is the subject (entity); sign-flip permutation test with 40,000 permutations. The Bonferroni threshold (4 comparisons) is 0.0125: only the Wikidata type passes it. The pooled analysis was added post hoc.")
+
+    with st.expander("Per-model detail table"):
+        st.markdown(_model_tablosu(ozet), unsafe_allow_html=True)
+        st.caption("Green rows: entity-level p<0.05 in Top-1 or Top-5. Values are accuracy in %; Δ is the difference in percentage points.")
+
+    with st.expander("Person questions vs. others (post hoc, exploratory split)"):
+        st.markdown(_kisi_tablosu(), unsafe_allow_html=True)
+        st.caption(
+            "For questions whose head type is 'insan' (human), adding the type has almost no effect; for the other questions it is clear. "
+            "This split was made after the experiment was designed and is confounded with relation type (person questions ask different relations); "
+            "read it as an interesting pattern, not a firm result."
+        )

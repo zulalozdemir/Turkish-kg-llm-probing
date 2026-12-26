@@ -135,13 +135,13 @@ def render_dataset_hub() -> None:
     c_sw, c_up = st.columns([3.0, 1.0])
     with c_sw:
         ds_pick = (
-            st.segmented_control(
-                "Select data source",
-                [opt_sheet3, opt_wd_dbp, opt_ent_tur, opt_v3, opt_kesin, opt_raw, opt_up],
-                default=opt_sheet3,
-                key="hub_ds_pick",
-            )
-            or opt_sheet3
+                st.segmented_control(
+                    "Select data source",
+                    [opt_raw, opt_sheet3, opt_wd_dbp, opt_ent_tur, opt_v3, opt_kesin, opt_up],
+                    default=opt_raw,
+                    key="hub_ds_pick",
+                )
+                or opt_raw
         )
 
     source_kind = "standard"
@@ -404,9 +404,9 @@ def render_dataset_hub() -> None:
         with g3:
             if {"head_type", "tail_type"}.issubset(df_active.columns):
                 pairs = (
-                    df_active["head_type"].replace("", "?").str.lower()
-                    + " → "
-                    + df_active["tail_type"].replace("", "?").str.lower()
+                        df_active["head_type"].replace("", "?").str.lower()
+                        + " → "
+                        + df_active["tail_type"].replace("", "?").str.lower()
                 )
                 p_df = pairs.value_counts().head(10).reset_index()
                 p_df.columns = ["Type pair", "Count"]
