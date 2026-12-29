@@ -1,95 +1,104 @@
-# COMP 491 · Turkish KG Probing Demo — Kullanım Kılavuzu (User Guide)
+# COMP 491 · Turkish KG Probing Demo — User Guide
 
-Bu kılavuz, **COMP 491 Bitirme Projesi Demo Arayüzü**ndeki her bir sekmenin, kontrol panelinin, anahtarın (toggle) ve grafiğin ne işe yaradığını ve sunum/deney sırasında nasıl kullanılacağını adım adım açıklar.
+This guide explains what each page of the demo application does and how to use it, for example during a presentation. For installation and the project background, see [README.md](README.md).
 
 ---
 
-## 1. Başlatma ve Sol Menü (Sidebar)
+## 1. Starting the app and the sidebar
 
-### Uygulamayı Açma
-- `run_app.bat` dosyasına çift tıklayın **veya** proje klasörü içinde terminalde çalıştırın:
-  ```powershell
+### Starting the app
+- Double-click `run_app.bat` (Windows), **or** run this in a terminal inside the project folder:
+  ```bash
   python -m streamlit run app.py
   ```
-- Tarayıcıda **http://localhost:8501** adresinden açılır.
+- The app opens in the browser at **http://localhost:8501**. The current page is stored in the URL (`?page=...`), so a browser refresh stays on the same page.
 
-### Sol Menü Bileşenleri
-| Bileşen | Ne İşe Yarar? |
+### Sidebar
+| Item | What it does |
 |---|---|
-| **Demo Modülleri** | Uygulamadaki 3 ana ekran arasında geçiş yapar: `Canlı Probing Stüdyosu`, `Dataset Havuzu & Bilgi Grafiği`, `Kayıtlı Sonuçlar`. |
-| **OpenRouter API Key** | Canlı model sorguları için OpenRouter API anahtarınızı gireceğiniz alan. Anahtar **hiçbir dosyaya kaydedilmez**, yalnızca açık tarayıcı oturumunda bellekte tutulur. *(Boş bırakırsanız `Hızlı Demo (API'siz Simülasyon)` ile tüm akışı test edebilirsiniz.)* |
+| **Explore** | Switches between the five pages: `Replay Lab`, `Results Dashboard`, `Live Probing Studio`, `Dataset & Graph Explorer` and `Saved Runs`. |
+| **API Key** | Your OpenRouter API key, needed only for *Run live* in the Live Probing Studio. It is kept in server memory only, so it survives a page refresh until the app is stopped. It is never written to a file or to the URL. Leave it empty to use everything else, including *Quick demo*. |
 
 ---
 
-## 2. Modül 1 · Canlı Probing Stüdyosu ("Borsa Ekranı")
+## 2. Replay Lab
 
-Bu ekran, canlı interaktif demo merkezidir. Model, zorluk seviyesi ve yöntem anahtarlarını değiştirdikçe prompt anında güncellenir; çalıştırdığınızda grafikler, fark göstergeleri (`▲ / ▼`) ve hatalılar listesi otomatik açılır.
+Shows the **real recorded answers** of the six models. No API key or internet connection is needed.
 
-### A. Üst Kontrol Paneli (Veri & Model Seçimi)
-| Kontrol | Ne İşe Yarar? | Nasıl Kullanılır? |
+- Choose a condition (baseline, Wikidata subject type, DBpedia subject type), then pick one of the featured example triples or any of the 222 triples, and a prompting method (cloze, direct question, triple completion).
+- The page shows the exact prompt that was sent, and two tabs: **Model Top-5 Answers** (the five ranked answers of every model, marked correct or wrong) and **Common Answers (Model Comparison)** (answers that several models gave).
+
+## 3. Results Dashboard
+
+Charts of the saved experiment (no API key needed).
+
+- Top-1 and Top-5 (and MRR) per model, for the baseline and for the prompt styles tested on the 34 triples that carry a detail.
+- The effect of adding the subject's Wikidata or DBpedia type, with the repeated baseline run as a noise reference.
+- A table of the recorded results that can be filtered by model, condition and method. You can also upload a result file (`.xlsx`) to inspect it.
+
+---
+
+## 4. Live Probing Studio
+
+An interactive page for running your own probes. When you change the model, source or method controls, the prompt preview updates immediately; after a run, charts, difference indicators (`▲ / ▼`) and the list of wrong answers appear.
+
+### A. Data and model selection
+| Control | What it does | How to use it |
 |---|---|---|
-| **Kaynak** | Test edilecek triple'ların nereden geleceğini seçer. | • **Sunum Örnekleri:** `data/demo_examples.json` içindeki seçilmiş örnekler.<br>• **Ana Veri (Sheet3):** Güncel Excel ana verisindeki 222 triple.<br>• **WD/DBP İlişkiler (`KG_WD_DBP`):** Wikidata (`wd_property_tr` / PID) veya DBpedia ilişkileriyle sorgulama.<br>• **WD/DBP Türler (`KG_Entity_Tür`):** Wikidata veya DBpedia varlık türleriyle Type-Aware / Tür İpucu sorgulama.<br>• **Kesin KG:** 116 triple'lık önceki probing veri seti.<br>• **Özel Triple:** Jüri anında yeni bir soru sorarsa elle yazıp test etme. |
-| **Complexity Bar** | Yalnızca `Sunum Örnekleri` seçiliyken aktiftir; örnekleri zorluk seviyesine göre filtreler. | `Low` (temel başkent/konum), `Medium` (orta düzey), `High` (belirsiz/uzmanlık gerektiren vakalar) veya `Tümü`. |
-| **Model(ler) & Özel Model ID** | Sorgulanacak 1 veya birden fazla LLM seçmenizi sağlar. | Listeden `Gemma 3 27B`, `DeepSeek V3`, `Nemotron`, `Qwen` vb. seçebilir veya alttaki kutuya herhangi bir OpenRouter Model ID yazabilirsiniz. Birden fazla model seçerseniz aynı soruyu yan yana karşılaştırır. |
-| **Örnek Triple'lar** | Seçili zorluk grubundan hangi triple'ların çalıştırılacağını belirler. | Sunumda hız için 3–5 örnek seçili bırakmanız önerilir. |
+| **Source** | Chooses where the triples come from. | • **Custom Triple:** type your own head, relation, expected answer and optional context.<br>• **Demo Examples:** selected examples from `data/demo_examples.json`.<br>• **Main Dataset:** the 222 triples of the current workbook.<br>• **WD/DBP Relations:** query with Wikidata or DBpedia relations.<br>• **WD/DBP Types:** query with Wikidata or DBpedia entity types.<br>• **Verified KG:** the earlier 116-triple data set. |
+| **Complexity** | Active only for *Demo Examples*; filters the examples by difficulty. | `Low` (basic capitals and locations), `Medium`, `High` (ambiguous cases or cases that need specialist knowledge) or `All`. |
+| **Model(s)** and **Custom model ID** | Select one or more LLMs to query. | Pick models from the list or type any OpenRouter model ID. With several models, the same question is compared side by side. |
+| **Example triples** | Which triples of the chosen source are run. | Keep 3–5 selected for speed during a presentation. |
 
----
-
-### B. Yöntem & Danışman Anahtarları (Toggles)
-| Anahtar / Kontrol | Ne İşe Yarar? |
+### B. Method and advisor switches
+| Switch | What it does |
 |---|---|
-| **Prompt Üretici: `Human Prompt`** | İnsan tarafından hazırlanmış Türkçe şablonları kullanır (`Direct QA`, `Cloze ([MASK])`, `Type-Aware QA`). |
-| **Prompt Üretici: `LLM Advisor`** | *"LLM'e Danışalım mı?"* modu. Model önce triple'a bakarak **kendi Türkçe sorusunu üretir** (cevabı sızdırmadan), ardından bu ürettiği soruyu hedef modele gönderir. |
-| **Wikidata Advisor** | *"Wikidata'ya Danışalım mı?"* anahtarı. Açıldığında 3 alt seçenek görünür:<br>• **`+ Definition`:** İlişkinin Wikidata açıklamasını (`[Wikidata İlişki Tanımı: ...]`) prompt'a ekler.<br>• **`Tür İpucu`:** `Parantez İpucu (Özne/Tür)`, `Açık Cevap Türü` veya `Yok`.<br>• **`+ Bağlam`:** `tail_features` bilgisini cevabı sızdırmadan `(Bağlam: ...)` olarak ekler. |
-| **İlişkiyi Çıkar (Ablasyon)** | İlişki adını prompt'tan tamamen çıkarır (*"'X' ile doğrudan ilişkili temel bilgi nedir?"*). İlişki bilgisinin model başarısındaki rolünü göstermek için kullanılır. |
-| **Top-5 Aday Modu** | Modelden tek cevap yerine en olası 5 adayı sıralamasını ister. Doğru cevap 1. sırada olmasa bile ilk 5 içinde geçiyorsa `Top-K` isabeti olarak yakalanır. |
-| **Thinking Kapalı** | DeepSeek gibi düşünme (reasoning) üreten modellerde token sınırını tüketmemek için düşünme çıktısını kapatır/temizler. |
-| **Aktif Strateji Etiketi (Sarı Pill)** | O an açık olan tüm anahtarların kısa özetini gösterir (örn. `Direct QA · WD+Def+Type+Ctx · Top-5`). Bu etiket koşum geçmişi grafiğinde sütun adı olarak kullanılır. |
+| **Prompt generator: Human Prompt** | Uses the hand-written Turkish templates: `Direct QA`, `Cloze ([MASK])` or `Triple completion`. |
+| **Prompt generator: LLM Advisor** | The model first writes its own Turkish question from the triple (without leaking the answer); that question is then sent to the target model. |
+| **Wikidata Advisor** | Adds information from Wikidata to the prompt: `+ Definition` (the relation's Wikidata description), `Type hint` (the subject's type) and `+ Context` (the `tail_features` information, written so that the answer is not revealed). |
+| **Remove relation (ablation)** | Removes the relation name from the prompt completely, to show how much the relation information contributes to the model's success. |
+| **Top-5 candidate mode** | Asks the model for its five most likely answers instead of one. A correct answer inside the first five still counts as a Top-K hit. |
+| **Thinking off** | For reasoning models such as DeepSeek, turns off the thinking output so it does not use up the token limit. |
+| **Active strategy tag** | Shows a short summary of all switches that are on, for example `Direct QA · WD+Def+Type+Ctx · Top-5`. The tag is used as the column name in the run-history chart. |
+
+### C. Prompt preview and run buttons
+- **Prompt preview:** shows the prompt generated for the first selected triple; it updates as you change the switches. **Edit prompt manually** lets you change the text before running.
+- **Run live (OpenRouter):** makes real OpenRouter calls using the API key in the sidebar.
+- **Quick demo (simulated, no API):** shows the whole flow with the sample answers in `data/demo_examples.json`, with no API key. Use it if the internet connection fails during a presentation.
+- **Reset run history:** clears earlier runs and the run-comparison chart.
+
+### D. Live results
+1. **KPI strip with `▲ / ▼` indicators:** exact match, contains / Top-K, correct / total, wrong / unmatched and average time. From the second run on, the change compared with the previous run is shown automatically.
+2. **Charts:** the score per model for a single run, a `#1 → #2 → #3` run comparison for two or more runs, and a donut chart of the answer distribution.
+3. **Tabs (`Wrong`, `Correct`, `All`):**
+   - Each row in `Wrong` has three action buttons: **reverse direction** (`Tail + Relation → Head`), **yes / no** (fact verification) and **LLM Advisor** (ask again with the advisor).
+   - The `All` tab lets you download the results as **JSONL** or as an **Excel report**.
 
 ---
 
-### C. Canlı Prompt Önizleme ve Çalıştırma Butonları
-- **CANLI PROMPT Şeridi:** Seçili ilk triple için oluşturulan prompt'u gösterir. Anahtarları açıp kapattıkça metin anında güncellenir.
-- **Canlı Çalıştır (OpenRouter):** Sol menüdeki API anahtarı ile gerçek OpenRouter çağrısı yapar.
-- **Hızlı Demo (API'siz Simülasyon):** API anahtarı olmadan veya sunumda internet kesilirse, `data/demo_examples.json` içindeki örnek yanıtlarla tüm grafik ve akışı anında gösterir.
-- **Koşum Geçmişini Sıfırla:** Önceki denemeleri temizleyip `Koşum Karşılaştırması` grafiğini sıfırlar.
+## 5. Dataset & Graph Explorer
+
+- **Choose a data source:** the three sheets of the current workbook — Main Dataset (222), WD/DBP Relations (222, relation mapping and verification statistics) and Entity Types (222) — plus the corrected KG v3 (530 triples), the verified KG (116), the raw pool (3,582) or an uploaded `.xlsx` / `.csv` file.
+- **Charts:** key figures and three Altair charts that depend on the chosen source (relation and type distributions, Wikidata/DBpedia comparisons).
+- **Knowledge graph (vis.js):** filter by entity, relation or the 25 most connected nodes; drag nodes, zoom, fit to screen, switch the physics on or off, and click a node to see its Wikidata QID / WD-DBP detail card.
+- **Source data table and Before → After table:** a searchable table of the selected sheet and the differences between the raw KG and the corrected KG v3.
+
+## 6. Saved Runs
+
+- **Upload a new model result or error analysis:** adds your teammates' `.xlsx` or `.jsonl` result files to the comparison immediately.
+- **Charts:** `Model × Method` (`Exact %` / `Contains %`), the error distribution (codes `0 / A / B / C`), a relation heatmap and an `Errors & row filter` table filtered by error code or relation.
 
 ---
 
-### D. Canlı Sonuç Paneli ("Borsa Ekranı")
-1. **Üst KPI Şeridi (`▲ / ▼` Fark Göstergeleri):** `Exact Match`, `Contains / Top-K`, `Doğru / Toplam`, `Hatalı / Eşleşmeyen`, `Ort. Süre`. İkinci koşumdan itibaren önceki koşuma göre artış/düşüş (`+Δ` / `-Δ`) otomatik görünür.
-2. **Otomatik Grafikler:** Sol tarafta tek koşumda **Model Bazlı Skor**, 2+ koşumda **`#1 → #2 → #3` Koşum Karşılaştırması**; sağ tarafta **Yanıt Dağılımı** halka grafiği.
-3. **Alt Sekmeler (`Hatalılar` · `Doğrular` · `Tüm Tablo`):**
-   - `Hatalılar` sekmesindeki her satırda 3 aksiyon butonu bulunur: **`Ters Yön`** (`Tail + Relation → Head`), **`Evet/Hayır`** (olgusal doğrulama), **`LLM Adv.`** (LLM Advisor ile yeniden sorgu).
-   - `Tüm Tablo` sekmesinden **JSONL** veya **Excel Raporu** indirilebilir.
+## 7. Suggested 4-minute live demo
+
+1. **Replay Lab (60 s):** open a triple such as *iPod Shuffle · üreticisi* and show the prompt and the answers of all six models. Then show a triple where only some models are correct.
+2. **Results Dashboard (60 s):** show the model differences and the small effect of the subject type compared with the repeated-baseline noise.
+3. **Live Probing Studio (90 s):** run `Direct QA` on a few triples (or *Quick demo*), then switch on `Wikidata Advisor` and run again to see the `▲` indicator and the `#1 → #2` chart.
+4. **Wrong answers (30 s):** in the `Wrong` tab, use *reverse direction* or *yes / no* to show the difference between a missing fact and a retrieval failure.
 
 ---
 
-## 3. Modül 2 · Dataset Havuzu & Bilgi Grafiği
+## 8. Adding your own demo examples
 
-- **Veri Kaynağı Seçin:** Güncel Excel'den 3 ayrı veri kaynağı — **`Ana Veri · Sheet3 (222)`**, **`İlişkiler · KG_WD_DBP (222)`** (Wikidata / DBpedia ilişki eşleştirme ve doğrulama istatistikleri) ve **`Varlık Türleri · KG_Entity_Tür (222)`** (Wikidata / DBpedia varlık türleri) — ayrıca `Düzeltilmiş KG v3 (530)`, `Kesin KG (116)`, `Ham Havuz (3.582)` veya `Yeni Dataset Yükle` (`.xlsx` / `.csv`).
-- **Anlık Açılan 3 Grafik:** Seçili kaynağa göre dinamik KPI'lar ve 3 Altair grafiği (Sheet3 için ilişki/tür dağılımı; `KG_WD_DBP` için WD/DBpedia ilişki dağılımları ve doğrulama karşılaştırması; `KG_Entity_Tür` için WD/DBpedia Head/Tail tür dağılımları).
-- **Bilgi Grafiği (Vis.js):** `Varlık`, `İlişki` veya `Top 25` filtresi; düğüm sürükleme, yakınlaştırma, `Ekrana Sığdır`, `Fiziği Aç/Durdur` ve tıklanabilir **Wikidata QID / WD-DBP detay kartı**.
-- **Kaynak Veri Tablosu & Önce → Sonra Tablosu:** Seçili Excel sayfasının aranabilir/filtrelenebilir tablosu ve ham KG ile düzeltilmiş KG v3 arasındaki farklar.
-
----
-
-## 4. Modül 3 · Kayıtlı Sonuçlar
-
-- **`+ Yeni Model Sonucu / Hata Analizi Yükle`:** Ekip arkadaşlarınızın `.xlsx` veya `.jsonl` sonuç dosyalarını anında karşılaştırmaya dahil eder.
-- **Grafikler:** `Model × Yöntem` (`Exact %` / `Contains %`), `Hata Dağılımı (0 / A / B / C)`, `İlişki Isı Haritası` ve hata koduna/ilişkiye göre `Hatalılar & Satır Filtresi`.
-
----
-
-## 5. Sunum İçin Önerilen 4 Dakikalık Canlı Demo Akışı
-
-1. **Dataset Havuzu (45 sn):** Veri setleri arasında tıklayarak dağılım grafiklerinin anında değişimini ve Vis.js grafiğini gösterin.
-2. **Baz Koşum — Run #1 (45 sn):** `Canlı Probing Stüdyosu`'nda `Complexity = High` + `Human Prompt (Direct QA)` çalıştırın → baz skor ve `Hatalılar` listesi görünsün.
-3. **Wikidata Advisor — Run #2 (45 sn):** `Wikidata Advisor` (`+ Definition` + `Parantez İpucu`) açıp tekrar çalıştırın → `▲` fark göstergesi ve `#1 → #2` grafiği oluşsun.
-4. **LLM Advisor & Hatalı Doğrulama (60 sn):** `LLM Advisor` veya `Top-5` deneyin; kalan bir hatalı satırda `Ters Yön` / `Evet/Hayır` butonlarıyla bilgi eksikliği vs geri getirme farkını gösterin.
-
----
-
-## 6. Kendi Sunum Örneklerinizi Nasıl Eklersiniz?
-
-`data/demo_examples.json` dosyasını açıp yeni örnekleri aynı JSON şemasıyla ekleyebilirsiniz (`complexity` değeri `"Low"`, `"Medium"` veya `"High"` olmalıdır).
+Open `data/demo_examples.json` and add new examples using the same JSON schema. The `complexity` value must be `"Low"`, `"Medium"` or `"High"`.

@@ -1,5 +1,5 @@
 @echo off
 cd /d "%~dp0"
-echo COMP 491 - Turkce KG LLM Probing Arayuzu baslatiliyor...
+echo COMP 491 - Turkish KG LLM Probing demo is starting...
 python -m streamlit run app.py
 pause

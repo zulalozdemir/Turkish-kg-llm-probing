@@ -1,85 +1,133 @@
-# COMP 491 · Probing Large Language Models Using Turkish Knowledge Graphs
+# Probing Large Language Models Using Turkish Knowledge Graphs
 
-Türkçe Bilgi Grafikleri (Knowledge Graphs) kullanılarak Büyük Dil Modellerinin (LLM) olgusal bilgisini farklı istem stratejileriyle yoklamak ve canlı olarak karşılaştırmak için geliştirilmiş interaktif **Streamlit** demo arayüzü.
+Demo application for the COMP 491 Senior Design Project at MEF University. It lets you explore a hand-corrected Turkish knowledge-graph gold set, replay what six large language models answered when they were asked about it, and run new probes live.
 
-> **MEF Üniversitesi · Bilgisayar Mühendisliği · Senior Design Project (COMP 491)**  
-> **Ekip:** Tuğçe Akay · Zülal Özdemir · Nur Şahin  
-> **Danışman:** Dr. Şeniz Demir
-
----
-
-## Özellikler
-
-1. **Canlı Probing Stüdyosu ("Borsa Ekranı")**
-   - **Çoklu Veri Kaynağı & Complexity Bar (`Low` / `Medium` / `High`):** `Sunum Örnekleri`, güncel Excel'den ayrı kaynaklar (`Ana Veri · Sheet3 (222)`, `WD/DBP İlişkiler · KG_WD_DBP (222)`, `WD/DBP Türler · KG_Entity_Tür (222)`), `Kesin KG (116)` veya anlık `Özel Triple` testi.
-   - **Çoklu Model Seçimi:** OpenRouter üzerinden `Gemma 3 27B`, `DeepSeek V3`, `Nemotron`, `Qwen` veya özel model ID'leri (`Thinking Kapalı` opsiyonlu).
-   - **İnteraktif Danışman & Ablasyon Anahtarları:**
-     - `Human Prompt` (`Direct QA`, `Cloze ([MASK])`, `Type-Aware QA`) ↔ **`LLM Advisor`**
-     - **`Wikidata Advisor`** (`+ Definition`, `Parantez İpucu` / `Açık Cevap Türü`, `+ Bağlam`)
-     - **`İlişkiyi Çıkar` (Ablasyon)** ve **`Top-5 Aday Modu`**
-   - **Anlık Ticker & Hatalı Doğrulama:** Koşumlar arası `▲/▼` fark göstergeleri, otomatik karşılaştırma grafikleri ve her hatalı satırda tek tık **`Ters Yön (Tail→Head)`**, **`Evet/Hayır`** doğrulama ve **`LLM Advisor`** aksiyonları.
-2. **Dataset Havuzu & İnteraktif Bilgi Grafiği**
-   - Güncel Excel'den 3 ayrı veri kaynağı: **`Ana Veri · Sheet3 (222)`**, **`İlişkiler · KG_WD_DBP (222)`** (Wikidata/DBpedia ilişki eşleştirme ve doğrulama istatistikleri) ve **`Varlık Türleri · KG_Entity_Tür (222)`** (Wikidata/DBpedia varlık türü dağılımları); ayrıca `Düzeltilmiş KG v3 (530)`, `Kesin KG (116)`, `Ham Havuz (3.582)` veya yeni yüklenen `.xlsx/.csv` dosyaları.
-   - **Vis.js (`vis-network`)** tabanlı interaktif Knowledge Graph gezgini, kaynak veri tabloları ve `Önce → Sonra` manuel düzeltme tablosu.
-3. **Kayıtlı Sonuçlar**
-   - Önceden alınmış `.xlsx` / `.jsonl` deney sonuçları ve hata analizi (`0 / A / B / C`) grafikleri, ilişki ısı haritası ve yeni dosya yükleme desteği.
-
-Detaylı panel ve kullanım rehberi için: [USER_GUIDE.md](USER_GUIDE.md)
+> **MEF University · Computer Engineering · Senior Design Project (COMP 491)**
+> **Team:** Tuğçe Akay · Zülal Özdemir · Nur Şahin
+> **Advisor:** Dr. Şeniz Demir
 
 ---
 
-## Kurulum ve Çalıştırma
+## What the project does
 
-### 1. Gereksinimleri Yükleyin (Python 3.10+)
+Knowledge graphs store facts as triples (head, relation, tail). We take 222 manually corrected triples about 64 subjects from a Turkish knowledge graph, map their relations to Wikidata properties, and turn each triple into three kinds of Turkish prompts:
+
+| Method | Description |
+|---|---|
+| Cloze (`m1`) | A sentence with a `[MASK]` in place of the answer |
+| Direct question (`m2`) | An open question such as "`<head>` için `<relation>` nedir?" |
+| Triple completion (`m4`) | The triple in a structured form with the object missing |
+
+Six models from three families (Gemma 3 12B/27B, Qwen 3.5 9B/27B, DeepSeek V4.1 Flash / V4 Pro) are asked through OpenRouter. Each model returns five ranked answers, which are scored against the gold tail and its Wikidata aliases with **alias-aware Top-1, Top-5 and MRR**. Four conditions are compared on the same questions:
+
+| Condition | Meaning |
+|---|---|
+| `B0` | Baseline prompt |
+| `T1` | Baseline + Wikidata type of the **subject** |
+| `T2` | Baseline + DBpedia type of the **subject** |
+| `B2` | Baseline asked a second time (measures run-to-run noise) |
+
+The type of the **answer** is never given to the model, because it would leak part of the answer.
+
+---
+
+## The demo application
+
+The app has five pages (sidebar → *Explore*). The first two work entirely on saved results, so **no API key and no internet connection are needed**.
+
+1. **Replay Lab** – pick a triple and see the exact prompt and the five answers of every model, side by side, for the baseline and the subject-type conditions.
+2. **Results Dashboard** – Top-1 / Top-5 / MRR by model and condition, and the effect of adding the subject type.
+3. **Live Probing Studio** – run your own probes against OpenRouter models (needs an API key; the *Quick demo* button simulates a run without one): choose a data source, models and prompt strategy, and compare runs. This page is experimental and is not used for the report's numbers.
+4. **Dataset & Graph Explorer** – browse the triples and relations as tables and as an interactive knowledge graph (vis-network), including the before/after relation corrections.
+5. **Saved Runs** – filter and inspect earlier result files (`.xlsx` / `.jsonl`) by model, method, condition and relation.
+
+The scoring code used by the app (`core/matcher_v3.py`) is the same code as in the research notebook, so the numbers in the demo match the report. `tools/verify_core.py` checks this (see below).
+
+---
+
+## Getting started
+
+Requires Python 3.10 or newer.
+
 ```bash
+# 1. Install the dependencies
 pip install -r requirements.txt
-```
 
-### 2. Uygulamayı Başlatın
-```bash
+# 2. Start the app
 python -m streamlit run app.py
 ```
-Windows'ta doğrudan `run_app.bat` dosyasına çift tıklayarak da başlatabilirsiniz. Uygulama tarayıcıda **http://localhost:8501** adresinde açılır.
 
-### 3. OpenRouter API Anahtarı (İsteğe Bağlı)
-- Canlı LLM sorguları için OpenRouter API anahtarınızı doğrudan sol menüdeki **OpenRouter API Key** alanına girebilir, ortam değişkeni olarak (`OPENROUTER_API_KEY`) tanımlayabilir veya Streamlit Cloud'da `Secrets` bölümüne ekleyebilirsiniz.
-- API anahtarı olmadan tüm arayüz akışını test etmek için **`Hızlı Demo (API'siz Simülasyon)`** butonunu kullanabilirsiniz.
+The app opens at **http://localhost:8501**. On Windows you can also double-click `run_app.bat`.
+
+### OpenRouter API key (optional)
+
+Only the *Live Probing Studio* needs a key (and only for *Run live*). Provide it in one of these ways:
+
+- paste it into the **API Key** field in the sidebar (it is kept in server memory only and is never written to disk or to the URL),
+- set the `OPENROUTER_API_KEY` environment variable (see `.env.example`), or
+- add it to the **Secrets** of your Streamlit Cloud app.
+
+Never commit a real key to the repository. `.env` files and `.streamlit/secrets.toml` are listed in `.gitignore`.
+
+### Verify the results (optional)
+
+```bash
+python tools/verify_core.py
+```
+
+This checks that every saved prompt is identical to the one generated by `core/experiment_prompts.py`, and that re-scoring every saved answer list with the matcher gives the same Top-1, Top-5 and rank. Both lines should end with `0` mismatches.
 
 ---
 
-## Proje Yapısı
+## Project structure
 
 ```text
-kg_probing_app/
-├── app.py                     # Ana Streamlit giriş noktası
-├── requirements.txt           # Python bağımlılıkları
-├── run_app.bat                # Windows hızlı başlatıcı
-├── USER_GUIDE.md              # Ayrıntılı kullanım kılavuzu
-├── .streamlit/config.toml     # Tema ayarları
+├── app.py                      # Streamlit entry point and navigation
+├── requirements.txt            # Python dependencies
+├── run_app.bat                 # Windows launcher
+├── USER_GUIDE.md               # Guide to every page of the app
+├── user_guide.pdf              # Older, Turkish version of the guide
+├── .env.example                # Template for the API key (placeholder only)
+├── .streamlit/config.toml      # Theme settings
 ├── core/
-│   ├── data_loader.py         # KG ve Excel/JSONL sonuç yükleyicileri
-│   ├── evaluation.py          # Türkçe-duyarlı normalizasyon ve eşleştirme
-│   ├── graph_viz.py           # Vis.js interaktif Knowledge Graph bileşeni
-│   ├── openrouter_client.py   # OpenRouter API istemcisi ve Excel dışa aktarma
-│   ├── probing_engine.py      # Human / LLM Advisor / Wikidata / Top-5 motoru
-│   └── templates.py           # v1 & v2 Türkçe ilişki şablon katalogları
-├── views/
-│   ├── live_studio.py         # Sekme 1: Canlı Probing Stüdyosu
-│   ├── dataset_hub.py         # Sekme 2: Dataset Havuzu & Bilgi Grafiği
-│   └── results_compact.py     # Sekme 3: Kayıtlı Sonuçlar
+│   ├── matcher_v3.py           # Alias-aware, Turkish-aware matcher and top-5 answer parser
+│   ├── experiment_prompts.py   # Builds the experiment prompts (cloze, direct, triple completion)
+│   ├── evaluation.py           # Metrics for live runs
+│   ├── probing_engine.py       # Prompt strategies for the Live Probing Studio
+│   ├── openrouter_client.py    # OpenRouter client and Excel export
+│   ├── templates.py            # Turkish relation templates
+│   ├── data_loader.py          # Loaders for triples and result files
+│   ├── graph_viz.py            # Interactive knowledge-graph component
+│   └── offline_assets.py       # Embeds fonts and vis-network so the app works offline
+├── views/                      # One file per page
+│   ├── experiment_replay.py    # Replay Lab
+│   ├── experiment_results.py   # Results Dashboard
+│   ├── live_studio.py          # Live Probing Studio
+│   ├── dataset_hub.py          # Dataset & Graph Explorer
+│   └── results_compact.py      # Saved Runs
+├── tools/verify_core.py        # Checks that the demo reproduces the research results
+├── assets/                     # Fonts and vis-network (with their licences)
 └── data/
-    ├── demo_examples.json       # Low / Medium / High sunum örnekleri
-    ├── kg_guncel_kaynaklar.xlsx # Güncel KG Excel (Sheet3, KG_WD_DBP, KG_entity_tur)
-    ├── kesin_kg.xlsx            # 116 triple probing veri seti
-    ├── kg_duzeltilmis_v3.xlsx   # 530 düzeltilmiş KG triple'ı
-    ├── raw_triples.csv          # Ham BenchmarkV2 triple havuzu
-    ├── report_benchmarks.json   # Ara rapor benchmark metrikleri
-    └── results/                 # Örnek önceden çalıştırılmış model sonuçları
+    ├── replay/                 # Saved experiment: prompts, answers of the six models, summary
+    ├── results/                # Example result files from earlier runs
+    ├── kesin_kg.xlsx           # Earlier 116-triple gold set (kept for reference)
+    ├── kg_duzeltilmis_v3.xlsx  # Corrected KG triples
+    ├── kg_guncel_kaynaklar.xlsx# Current KG workbook (222 triples with Wikidata/DBpedia mappings)
+    ├── raw_triples.csv         # Raw triple pool before correction
+    └── demo_examples.json      # Example triples for the Live Probing Studio
 ```
 
 ---
 
-## Veri Lisansları & Atıf
+## Data sources and licences
 
-- Bilgi grafikleri Türkçe Vikipedi ([CC BY-SA](https://creativecommons.org/licenses/by-sa/4.0/)) ve Wikidata ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)) kaynaklı kamuya açık ansiklopedik olgulardan türetilmiştir.
-- Hiçbir API anahtarı veya kişisel veri depoda saklanmaz.
+- The knowledge graph facts come from Turkish Wikipedia ([CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)) and Wikidata ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)). They are public encyclopedic facts; the repository contains no personal data. Datasets derived from Wikipedia content must keep this attribution and be shared under compatible terms.
+- Bundled front-end assets: vis-network 9.1.9 (Apache-2.0 / MIT), Inter and Newsreader fonts (SIL OFL). Their licence files are in `assets/`.
+- The models are accessed through [OpenRouter](https://openrouter.ai/) and are subject to the terms of OpenRouter and of each model provider.
+- No API key is stored in this repository.
+
+## Citation
+
+If you use this code or the corrected triples, please cite the project report:
+
+> Akay, T., Özdemir, Z., & Şahin, N. (2026). *Probing Large Language Models Using Turkish Knowledge Graphs* (COMP 491 Senior Design Project I report). MEF University, Department of Computer Engineering. Advisor: Dr. Şeniz Demir.
